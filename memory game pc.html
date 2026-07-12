@@ -1,0 +1,1702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Heart Flip – Multiplayer Memory Game</title>
+  <!-- GSAP -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js">
+  </script>
+  <!-- Firebase Compat SDKs -->
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js">
+  </script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js">
+  </script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js">
+  </script>
+  <!-- Confetti -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1">
+  </script>
+  <style>
+    :root {
+      --bg: #000;
+      --tile: #cfd3d8;
+      --text: #f5f5f5;
+      --muted: #9ca3af;
+      --shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+      --card-size: min(9vw, 74px);
+      --gap: min(0.8vw, 8px);
+      --radius: 8px;
+      --romantic-overlay: transparent;
+      --bg-image: none;
+      --theme-glow: transparent;
+      --card-blur: 0px;
+      --accent: #ff4d6d;
+      --accent-glow: rgba(255, 77, 109, 0.5);
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Georgia, "Times New Roman", serif;
+      overflow-x: hidden;
+      position: relative;
+      width: 100%;
+      background-image: var(--bg-image);
+      background-size: cover;
+      background-position: center;
+      background-attachment: scroll;
+      transition: background-image 1.2s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.6s ease;
+    }
+    body::before {
+      content: '';
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--romantic-overlay);
+      pointer-events: none;
+      z-index: 1;
+      transition: background 0.8s ease;
+      backdrop-filter: blur(var(--card-blur));
+    }
+    body::after {
+      content: '';
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at 30% 50%, var(--theme-glow) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 1;
+      transition: background 1s ease;
+      opacity: 0.6;
+    }
+    .game {
+      min-height: 100vh;
+      height: 100vh;
+      display: grid;
+      place-items: center;
+      position: relative;
+      padding: 16px;
+      z-index: 2;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .board-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      width: 100%;
+      max-width: 100%;
+      z-index: 3;
+      padding: 10px 0;
+    }
+    .board {
+      display: grid;
+      grid-template-columns: repeat(9, var(--card-size));
+      gap: var(--gap);
+      justify-content: center;
+      align-items: center;
+      user-select: none;
+      z-index: 4;
+      margin: 0 auto;
+    }
+    .empty {
+      width: var(--card-size);
+      height: var(--card-size);
+    }
+    .card {
+      width: var(--card-size);
+      height: var(--card-size);
+      perspective: 900px;
+      cursor: pointer;
+      border: 0;
+      background: transparent;
+      padding: 0;
+      position: relative;
+      z-index: 5;
+      touch-action: manipulation;
+    }
+    .card-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      transition: transform 0.55s ease;
+      will-change: transform;
+    }
+    .card.flipped .card-inner,
+    .card.matched .card-inner {
+      transform: rotateY(180deg);
+    }
+    .face {
+      position: absolute;
+      inset: 0;
+      border-radius: var(--radius);
+      overflow: hidden;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      box-shadow: var(--shadow);
+    }
+    .front {
+      background: var(--tile);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    .back {
+      transform: rotateY(180deg);
+      background-size: cover;
+      background-position: center;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .card.matched {
+      cursor: default;
+    }
+    .card.matched .face {
+      box-shadow: 0 0 0 2px rgba(100, 255, 150, 0.35), 0 0 20px rgba(100, 255, 150, 0.2);
+    }
+    .card.mismatch-shake {
+      animation: shake 0.4s ease;
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-4px); }
+      40% { transform: translateX(4px); }
+      60% { transform: translateX(-3px); }
+      80% { transform: translateX(3px); }
+    }
+    .side-text {
+      position: absolute;
+      bottom: 30px;
+      font-size: clamp(20px, 4vw, 60px);
+      line-height: 0.95;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      z-index: 3;
+      pointer-events: none;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+    }
+    .left-copy { left: 24px; text-align: left; }
+    .right-copy { right: 24px; text-align: right; }
+    .muted { color: var(--muted); }
+    .hud {
+      font-family: Arial, Helvetica, sans-serif;
+      color: rgba(255, 255, 255, 0.72);
+      font-size: 14px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      z-index: 4;
+      flex-wrap: wrap;
+      padding: 8px;
+    }
+    .restart {
+      background: rgba(255, 255, 255, 0.08);
+      color: white;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 8px 16px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 13px;
+      touch-action: manipulation;
+      min-height: 40px;
+    }
+    .restart:hover { background: rgba(255, 255, 255, 0.14); }
+    .restart:active { transform: scale(0.95); }
+    .surprise {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: rgba(0, 0, 0, 0.82);
+      opacity: 0;
+      visibility: hidden;
+      transition: 0.4s ease;
+      z-index: 1000;
+      padding: 20px;
+    }
+    .surprise.show {
+      opacity: 1;
+      visibility: visible;
+    }
+    .surprise-card {
+      width: min(92vw, 700px);
+      max-height: 90vh;
+      overflow-y: auto;
+      background: rgba(15, 15, 15, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 24px;
+      padding: 24px 20px;
+      text-align: center;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.45);
+    }
+    .surprise-card img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 12px;
+    }
+    .close-btn {
+      background: white;
+      color: black;
+      border: 0;
+      border-radius: 999px;
+      padding: 12px 24px;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+      min-height: 44px;
+      font-size: 16px;
+      margin-top: 16px;
+    }
+    .close-btn:active { transform: scale(0.95); }
+    .credit {
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.25);
+      z-index: 3;
+      pointer-events: none;
+      text-align: center;
+      margin-top: 8px;
+    }
+    .theme-selector {
+      position: fixed;
+      bottom: 20px;
+      left: 20px;
+      background: rgba(20, 10, 20, 0.85);
+      backdrop-filter: blur(12px);
+      padding: 16px 20px;
+      border-radius: 30px;
+      box-shadow: var(--shadow), 0 0 30px var(--theme-glow);
+      z-index: 997;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      text-align: center;
+      color: var(--text);
+      transition: box-shadow 0.5s ease, transform 0.3s ease;
+      pointer-events: auto;
+      max-width: calc(100% - 40px);
+    }
+    .theme-selector h3 {
+      margin: 0 0 10px 0;
+      font-weight: 300;
+      letter-spacing: 2px;
+      font-size: 0.9rem;
+      text-transform: uppercase;
+      color: var(--text);
+      opacity: 0.9;
+    }
+    .theme-buttons {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .theme-btn {
+      background: rgba(207, 211, 216, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 8px 12px;
+      border-radius: 25px;
+      cursor: pointer;
+      font-weight: 400;
+      color: var(--text);
+      backdrop-filter: blur(8px);
+      transition: all 0.3s ease;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 0.8rem;
+      pointer-events: auto;
+      touch-action: manipulation;
+      min-height: 36px;
+      white-space: nowrap;
+    }
+    .theme-btn.active {
+      background: #ff4d6d;
+      color: white;
+      border-color: #ff6b8b;
+      box-shadow: 0 0 25px rgba(255, 77, 109, 0.5);
+      font-weight: 500;
+    }
+    .now-playing {
+      margin-top: 10px;
+      font-size: 0.7rem;
+      opacity: 0.7;
+      font-style: italic;
+      color: var(--muted);
+    }
+    .go-live-btn {
+      position: fixed;
+      bottom: 30px;
+      right: 30px;
+      z-index: 998;
+      background: linear-gradient(135deg, #ff4d6d, #ff6b8b);
+      color: #fff;
+      border: none;
+      padding: 14px 28px;
+      border-radius: 50px;
+      cursor: pointer;
+      font-size: 1rem;
+      font-weight: 700;
+      font-family: Arial, Helvetica, sans-serif;
+      letter-spacing: 0.5px;
+      box-shadow: 0 8px 30px rgba(255, 77, 109, 0.45);
+      animation: goLivePulse 2.5s ease-in-out infinite;
+      transition: transform 0.2s ease;
+      touch-action: manipulation;
+      min-height: 50px;
+    }
+    .go-live-btn:hover { transform: scale(1.06); }
+    .go-live-btn:active { transform: scale(0.94); }
+    @keyframes goLivePulse {
+      0%, 100% { box-shadow: 0 8px 30px rgba(255, 77, 109, 0.45); }
+      50% { box-shadow: 0 8px 50px rgba(255, 77, 109, 0.75), 0 0 80px rgba(255, 107, 139, 0.35); }
+    }
+    .go-live-btn.connected {
+      background: linear-gradient(135deg, #22c55e, #16a34a);
+      box-shadow: 0 8px 30px rgba(34, 197, 94, 0.45);
+      animation: connectedPulse 2s ease-in-out infinite;
+    }
+    @keyframes connectedPulse {
+      0%, 100% { box-shadow: 0 8px 30px rgba(34, 197, 94, 0.45); }
+      50% { box-shadow: 0 8px 50px rgba(34, 197, 94, 0.7); }
+    }
+    .mp-modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+      z-index: 2000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+      backdrop-filter: blur(6px);
+    }
+    .mp-modal-overlay.active {
+      opacity: 1;
+      visibility: visible;
+    }
+    .mp-modal {
+      background: rgba(18, 18, 22, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 32px;
+      padding: 32px 24px;
+      width: min(92vw, 520px);
+      max-height: 90vh;
+      overflow-y: auto;
+      text-align: center;
+      color: #f5f5f5;
+      font-family: Arial, Helvetica, sans-serif;
+      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55);
+      position: relative;
+    }
+    .mp-modal h2 {
+      margin: 0 0 20px;
+      font-size: 1.6rem;
+      font-weight: 700;
+      letter-spacing: 1px;
+    }
+    .mp-modal .mp-btn {
+      display: block;
+      width: 100%;
+      padding: 16px 20px;
+      margin: 10px 0;
+      border-radius: 48px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.06);
+      color: #fff;
+      font-size: 1rem;
+      cursor: pointer;
+      font-weight: 600;
+      transition: all 0.25s ease;
+      min-height: 56px;
+      font-family: Arial, Helvetica, sans-serif;
+      letter-spacing: 0.5px;
+    }
+    .mp-modal .mp-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.35);
+      transform: scale(1.02);
+    }
+    .mp-modal .mp-btn:active { transform: scale(0.96); }
+    .mp-modal .mp-btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      box-shadow: 0 6px 25px var(--accent-glow);
+    }
+    .mp-modal .mp-btn.danger {
+      background: rgba(255, 60, 60, 0.2);
+      border-color: rgba(255, 60, 60, 0.5);
+    }
+    .mp-modal .room-code-display {
+      font-size: 3rem;
+      font-weight: 900;
+      letter-spacing: 12px;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 16px 24px;
+      border-radius: 20px;
+      margin: 16px 0;
+      user-select: all;
+      font-family: 'Courier New', monospace;
+    }
+    .mp-modal input.room-code-input,
+    .mp-modal input.name-input {
+      width: 100%;
+      padding: 16px 20px;
+      font-size: 1.3rem;
+      text-align: center;
+      letter-spacing: 4px;
+      border-radius: 20px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(255, 255, 255, 0.06);
+      color: #fff;
+      font-family: 'Courier New', monospace;
+      outline: none;
+      margin: 10px 0;
+      max-width: 280px;
+    }
+    .mp-modal input.room-code-input:focus,
+    .mp-modal input.name-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 20px var(--accent-glow);
+    }
+    .mp-modal .status-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      justify-content: center;
+      margin: 12px 0;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    .mp-modal .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #ffc107;
+      animation: dotPulse 1.5s ease-in-out infinite;
+    }
+    .mp-modal .status-dot.connected {
+      background: #22c55e;
+      animation: none;
+    }
+    @keyframes dotPulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+    .chat-container {
+      position: fixed;
+      right: 16px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 260px;
+      max-height: 420px;
+      background: rgba(15, 15, 20, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 20px;
+      z-index: 996;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: all 0.3s ease;
+      font-family: Arial, Helvetica, sans-serif;
+    }
+    .chat-container.collapsed {
+      width: 44px;
+      max-height: 44px;
+      border-radius: 50%;
+      cursor: pointer;
+    }
+    .chat-header {
+      padding: 10px 14px;
+      background: rgba(255, 255, 255, 0.04);
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      min-height: 40px;
+    }
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.8rem;
+      max-height: 250px;
+    }
+    .chat-messages .msg {
+      padding: 8px 12px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.06);
+      max-width: 90%;
+      word-break: break-word;
+      animation: msgIn 0.25s ease;
+    }
+    @keyframes msgIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .chat-messages .msg.own {
+      background: var(--accent);
+      align-self: flex-end;
+    }
+    .chat-messages .msg .sender {
+      font-size: 0.65rem;
+      opacity: 0.7;
+      display: block;
+    }
+    .chat-input-area {
+      display: flex;
+      padding: 8px;
+      gap: 6px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .chat-input-area input {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 20px;
+      padding: 8px 14px;
+      color: #fff;
+      font-size: 0.8rem;
+      outline: none;
+      min-height: 34px;
+    }
+    .chat-input-area button {
+      background: var(--accent);
+      border: none;
+      color: #fff;
+      border-radius: 50%;
+      width: 34px;
+      height: 34px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      flex-shrink: 0;
+    }
+    .typing-indicator {
+      font-size: 0.65rem;
+      opacity: 0.6;
+      padding: 2px 10px;
+      font-style: italic;
+      min-height: 16px;
+    }
+    .comp-hud {
+      display: flex;
+      gap: 20px;
+      justify-content: center;
+      align-items: center;
+      flex-wrap: wrap;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 0.85rem;
+      padding: 8px 16px;
+      background: rgba(0, 0, 0, 0.4);
+      border-radius: 20px;
+      z-index: 4;
+      margin: 4px 0;
+    }
+    .comp-hud .player-stat {
+      text-align: center;
+      padding: 6px 14px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.04);
+      min-width: 90px;
+    }
+    .comp-hud .player-stat.winning {
+      background: rgba(255, 215, 0, 0.15);
+      box-shadow: 0 0 15px rgba(255, 215, 0, 0.2);
+    }
+    .race-bar {
+      width: 100%;
+      max-width: 400px;
+      height: 10px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      margin: 8px auto;
+      z-index: 4;
+    }
+    .race-bar .host-progress {
+      height: 100%;
+      background: #ff6b8b;
+      transition: width 0.5s ease;
+      border-radius: 10px 0 0 10px;
+    }
+    .race-bar .guest-progress {
+      height: 100%;
+      background: #6ba3ff;
+      transition: width 0.5s ease;
+      border-radius: 0 10px 10px 0;
+    }
+    .toast-container {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .toast {
+      padding: 12px 20px;
+      border-radius: 30px;
+      background: rgba(20, 20, 25, 0.9);
+      color: #fff;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 0.85rem;
+      pointer-events: auto;
+      box-shadow: 0 8px 25px rgba(0, 0, 0, 0.4);
+      animation: slideInToast 0.35s ease;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(8px);
+    }
+    @keyframes slideInToast {
+      from { opacity: 0; transform: translateX(80px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+    .debug-panel {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 220px;
+      background: rgba(0, 0, 0, 0.92);
+      border-top: 2px solid rgba(255, 255, 255, 0.2);
+      z-index: 10000;
+      color: #0f0;
+      font-family: 'Courier New', monospace;
+      font-size: 0.7rem;
+      overflow-y: auto;
+      padding: 10px;
+      transition: transform 0.3s ease;
+      transform: translateY(0);
+    }
+    .debug-panel.hidden { transform: translateY(100%); }
+    .debug-panel .debug-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+      padding-bottom: 6px;
+      margin-bottom: 8px;
+      position: sticky;
+      top: 0;
+      background: rgba(0, 0, 0, 0.92);
+    }
+    .debug-panel .debug-log {
+      white-space: pre-wrap;
+      word-break: break-all;
+      line-height: 1.4;
+    }
+    .debug-toggle {
+      position: fixed;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10001;
+      background: rgba(0, 0, 0, 0.7);
+      color: #0f0;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      padding: 6px 16px;
+      border-radius: 20px;
+      cursor: pointer;
+      font-size: 0.7rem;
+      font-family: 'Courier New', monospace;
+      touch-action: manipulation;
+    }
+    .debug-toggle:hover { background: rgba(0, 0, 0, 0.9); }
+    .float-emoji {
+      position: fixed;
+      pointer-events: none;
+      z-index: 10001;
+      font-size: 28px;
+      animation: floatUp 1.8s ease-out forwards;
+    }
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translateY(0) rotate(0deg) scale(1); }
+      100% { opacity: 0; transform: translateY(-160px) rotate(25deg) scale(1.4); }
+    }
+    @media (max-width: 768px) {
+      :root {
+        --card-size: min(10vw, 50px);
+        --gap: 3px;
+      }
+      .side-text {
+        position: relative;
+        bottom: auto;
+        left: auto;
+        right: auto;
+        text-align: center;
+        font-size: clamp(18px, 5vw, 28px);
+        margin: 4px 0;
+      }
+      .left-copy, .right-copy { left: auto; right: auto; text-align: center; }
+      .credit {
+        position: relative;
+        right: auto;
+        bottom: auto;
+        text-align: center;
+        margin-top: 12px;
+        margin-bottom: 8px;
+        font-size: 9px;
+      }
+      .theme-selector {
+        bottom: 10px;
+        left: 10px;
+        right: 10px;
+        width: auto;
+        padding: 10px 12px;
+        border-radius: 22px;
+      }
+      .theme-btn { padding: 5px 8px; font-size: 0.65rem; min-height: 30px; }
+      .go-live-btn {
+        bottom: 18px;
+        right: 12px;
+        padding: 10px 18px;
+        font-size: 0.8rem;
+        min-height: 40px;
+      }
+      .chat-container { right: 4px; width: 220px; max-height: 320px; }
+      .chat-container.collapsed { width: 36px; max-height: 36px; }
+      .comp-hud { gap: 8px; font-size: 0.7rem; }
+      .debug-panel { height: 160px; font-size: 0.6rem; }
+    }
+    @media (max-width: 480px) {
+      :root {
+        --card-size: min(11vw, 42px);
+        --gap: 2px;
+      }
+      .go-live-btn {
+        bottom: 8px;
+        right: 6px;
+        padding: 8px 14px;
+        font-size: 0.7rem;
+        min-height: 34px;
+        border-radius: 30px;
+      }
+      .chat-container { right: 2px; width: 180px; max-height: 240px; border-radius: 14px; }
+    }
+  </style>
+</head>
+<body> <script src="audio.js"></script>
+
+  <audio id="bg-music" loop>
+    <source src="audio1.mp3" type="audio/mpeg">
+  </audio>
+  <div class="toast-container" id="toastContainer"></div>
+  <button class="debug-toggle" id="debugToggle" title="Toggle Debug Console">🖥️ Console</button>
+  <div class="debug-panel" id="debugPanel">
+    <div class="debug-header">
+      <span>🔧 DEBUG CONSOLE</span>
+      <span id="debugStatus">● Connected</span>
+      <button style="background:none;border:1px solid #0f0;color:#0f0;cursor:pointer;padding:2px 8px;border-radius:10px;" onclick="clearDebugLog()">Clear</button>
+    </div>
+    <div class="debug-log" id="debugLog">Waiting for events...</div>
+  </div>
+  <div class="theme-selector" id="themeSelector">
+    <h3>✨ Choose Mood ✨</h3>
+    <div class="theme-buttons">
+      <button class="theme-btn active" data-theme="dark">🌙 Dark</button>
+      <button class="theme-btn" data-theme="classic">💖 Classic</button>
+      <!--<button class="theme-btn" data-theme="sunset">🌅 Sunset</button>
+      <button class="theme-btn" data-theme="starry">🌙 Starry</button>-->
+    </div>
+    <p class="now-playing" id="nowPlaying">Now Playing: 🌙 Original Dark</p>
+  </div>
+  <button class="go-live-btn" id="goLiveBtn" title="Play Multiplayer">
+    <span class="btn-glow"></span>
+    <span class="btn-text">🎮 Go Live</span>
+  </button>
+  <main class="game" id="gameMain">
+    <div class="board-wrap" id="boardWrap">
+      <div id="board" class="board" aria-label="Memory card game board"></div>
+      <div class="hud" id="hudRow">
+        <span id="moves">Moves: 0</span>
+        <span id="matches">Matches: 0</span>
+        <button class="restart" id="restartBtn" type="button">Restart</button>
+      </div>
+      <div class="comp-hud" id="compHud" style="display:none;"></div>
+      <div class="race-bar" id="raceBar" style="display:none;">
+        <div class="host-progress" id="hostProgress" style="width:0%;"></div>
+        <div class="guest-progress" id="guestProgress" style="width:0%;"></div>
+      </div>
+      <div class="credit">all images, code and scripts are strictly owned by shxbaa'owner</div>
+      <div class="copy-row">
+        <h1 class="side-text left-copy"><span class="muted">Match</span><br>the photo pairs</h1>
+      </div>
+    </div>
+  </main>
+  <section class="surprise" id="surprise">
+    <div class="surprise-card">
+      <img src="1234567.gif" alt="Surprise!"><br>
+      <button class="close-btn" id="closeSurprise" type="button">Close</button>
+    </div>
+  </section>
+  <div class="mp-modal-overlay" id="mpModalOverlay">
+    <div class="mp-modal" id="mpModal"></div>
+  </div>
+  <div class="chat-container collapsed" id="chatContainer" style="display:none;">
+    <div class="chat-header" id="chatHeader">
+      <span>💬 Chat</span>
+      <span class="unread-badge" id="unreadBadge" style="display:none;">0</span>
+    </div>
+    <div class="chat-messages" id="chatMessages"></div>
+    <div class="typing-indicator" id="typingIndicator"></div>
+    <div class="chat-input-area" id="chatInputArea" style="display:none;">
+      <input type="text" id="chatInput" placeholder="Type..." maxlength="200">
+      <button id="sendChatBtn">→</button>
+    </div>
+  </div>
+  <div id="floatingEmojis" style="position:fixed;inset:0;pointer-events:none;z-index:10001;"></div>
+  <script src=""></script>
+  <script>
+    // ==================== DEBUG LOGGER ====================
+    const debugLogEl = document.getElementById('debugLog');
+    const debugPanel = document.getElementById('debugPanel');
+    const debugStatus = document.getElementById('debugStatus');
+    const debugToggle = document.getElementById('debugToggle');
+    let debugLines = [];
+    function debugLog(msg, type = 'info') {
+      const timestamp = new Date().toLocaleTimeString();
+      const prefix = type === 'error' ? '❌' : type === 'warn' ? '⚠️' : type === 'success' ? '✅' : type === 'firebase' ? '🔥' : 'ℹ️';
+      const line = `[${timestamp}] ${prefix} ${msg}`;
+      debugLines.push(line);
+      if (debugLines.length > 200) debugLines.shift();
+      if (debugLogEl) debugLogEl.textContent = debugLines.join('\n');
+      if (debugPanel && !debugPanel.classList.contains('hidden')) debugPanel.scrollTop = debugPanel.scrollHeight;
+      console.log(`[DEBUG] ${msg}`);
+    }
+    function clearDebugLog() { debugLines = []; if (debugLogEl) debugLogEl.textContent = 'Cleared. Waiting for events...'; }
+    debugToggle.addEventListener('click', () => {
+      debugPanel.classList.toggle('hidden');
+      debugToggle.textContent = debugPanel.classList.contains('hidden') ? '🖥️ Show Console' : '🖥️ Hide Console';
+      if (!debugPanel.classList.contains('hidden')) debugPanel.scrollTop = debugPanel.scrollHeight;
+    });
+    debugLog('Debug console initialized', 'success');
+    debugLog('Page loaded - ready for single-player or multiplayer', 'info');
+
+    // ==================== TOAST SYSTEM ====================
+    const toastContainer = document.getElementById('toastContainer');
+    function showToast(msg, type = 'info', duration = 3000) {
+      const toast = document.createElement('div');
+      toast.className = 'toast';
+      toast.textContent = msg;
+      if (type === 'success') toast.style.borderColor = '#22c55e';
+      if (type === 'error') toast.style.borderColor = '#ef4444';
+      if (type === 'warning') toast.style.borderColor = '#f59e0b';
+      toastContainer.appendChild(toast);
+      gsap.fromTo(toast, { x: 80, opacity: 0 }, { x: 0, opacity: 1, duration: 0.3, ease: 'power2.out' });
+      setTimeout(() => {
+        gsap.to(toast, { x: 80, opacity: 0, duration: 0.3, onComplete: () => toast.remove() });
+      }, duration);
+      debugLog(`Toast: ${msg}`, type);
+    }
+
+    // ==================== AUDIO AUTOPLAY ====================
+    (function() {
+      const audio = document.getElementById('bg-music');
+      let hasInteracted = false;
+      function tryPlay() {
+        if (!hasInteracted) {
+          audio.play().catch(e => debugLog('Autoplay prevented, waiting for interaction', 'warn'));
+          hasInteracted = true;
+        }
+      }
+      document.addEventListener('click', tryPlay, { once: true });
+      document.addEventListener('touchstart', tryPlay, { once: true });
+      debugLog('Audio autoplay handler registered', 'info');
+    })();
+
+    // ==================== THEME SYSTEM ====================
+    const themes = {
+      dark: {
+        name: '🌙 Original Dark', music: 'audio1.mp3',
+        variables: {
+          '--bg-image': 'none', '--romantic-overlay': 'transparent', '--theme-glow': 'transparent',
+          '--card-blur': '0px', '--bg': '#000', '--tile': '#cfd3d8', '--text': '#f5f5f5',
+          '--muted': '#9ca3af', '--shadow': '0 12px 30px rgba(0, 0, 0, 0.35)',
+          '--accent': '#ff4d6d', '--accent-glow': 'rgba(255, 77, 109, 0.5)'
+        }
+      },
+      classic: {
+        name: '💖 Classic Romance', music: 'audio2.mp3',
+        variables: {
+          '--bg-image': 'url("https://images.pexels.com/photos/1024967/pexels-photo-1024967.jpeg?auto=compress&cs=tinysrgb&w=1920")',
+          '--romantic-overlay': 'rgba(20, 10, 25, 0.35)', '--theme-glow': 'rgba(255, 77, 109, 0.12)',
+          '--card-blur': '0px', '--bg': '#1a0f15', '--tile': '#e8d5e0', '--text': '#f5f5f5',
+          '--muted': '#b8a0b0', '--shadow': '0 12px 30px rgba(0, 0, 0, 0.45)',
+          '--accent': '#ff4d6d', '--accent-glow': 'rgba(255, 77, 109, 0.5)'
+        }
+      },
+      sunset: {
+        name: '🌅 Sunset Love', music: 'audio1.mp3',
+        variables: {
+          '--bg-image': 'url("https://images.pexels.com/photos/189349/pexels-photo-189349.jpeg?auto=compress&cs=tinysrgb&w=1920")',
+          '--romantic-overlay': 'rgba(40, 15, 10, 0.3)', '--theme-glow': 'rgba(255, 140, 60, 0.18)',
+          '--card-blur': '0px', '--bg': '#2a1510', '--tile': '#f0d0b0', '--text': '#fef8f0',
+          '--muted': '#c8a890', '--shadow': '0 12px 30px rgba(0, 0, 0, 0.4)',
+          '--accent': '#ff8c3c', '--accent-glow': 'rgba(255, 140, 60, 0.5)'
+        }
+      },
+      starry: {
+        name: '🌙 Starry Night', music: 'audio1.mp3',
+        variables: {
+          '--bg-image': 'url("https://images.pexels.com/photos/1252890/pexels-photo-1252890.jpeg?auto=compress&cs=tinysrgb&w=1920")',
+          '--romantic-overlay': 'rgba(5, 10, 25, 0.45)', '--theme-glow': 'rgba(100, 150, 255, 0.15)',
+          '--card-blur': '0.5px', '--bg': '#0a1220', '--tile': '#c0d0e8', '--text': '#e8f0ff',
+          '--muted': '#8090b0', '--shadow': '0 12px 30px rgba(0, 0, 0, 0.5)',
+          '--accent': '#6ba3ff', '--accent-glow': 'rgba(107, 163, 255, 0.5)'
+        }
+      }
+    };
+    const originalRootStyles = { ...themes.dark.variables };
+    const audioPlayer = document.getElementById('bg-music');
+    const themeButtons = document.querySelectorAll('.theme-btn');
+    const nowPlayingEl = document.getElementById('nowPlaying');
+    const root = document.documentElement;
+    let currentTheme = 'dark';
+    function changeMusic(musicFile) {
+      if (!audioPlayer) return;
+      const wasPlaying = !audioPlayer.paused;
+      const source = audioPlayer.querySelector('source');
+      if (source.src !== musicFile) {
+        source.src = musicFile;
+        audioPlayer.load();
+        if (wasPlaying) audioPlayer.play().catch(e => debugLog('Playback error: ' + e.message, 'warn'));
+      }
+      const theme = Object.values(themes).find(t => t.music === musicFile) || themes.dark;
+      nowPlayingEl.textContent = `Now Playing: ${theme.name}`;
+      debugLog(`Music changed to: ${theme.name}`, 'info');
+    }
+    function applyTheme(themeId) {
+      const theme = themes[themeId];
+      if (!theme) return;
+      currentTheme = themeId;
+      Object.entries(theme.variables).forEach(([variable, value]) => root.style.setProperty(variable, value));
+      if (theme.variables['--bg-image'] === 'none') {
+        root.style.backgroundImage = 'none';
+        root.style.backgroundColor = theme.variables['--bg'];
+      }
+      changeMusic(theme.music);
+      themeButtons.forEach(btn => btn.classList.toggle('active', btn.dataset.theme === themeId));
+      debugLog(`Theme applied: ${theme.name}`, 'success');
+    }
+    function resetToOriginal() {
+      currentTheme = 'dark';
+      Object.entries(originalRootStyles).forEach(([variable, value]) => root.style.setProperty(variable, value));
+      root.style.backgroundImage = 'none';
+      root.style.backgroundColor = '#000';
+      changeMusic('audio1.mp3');
+      nowPlayingEl.textContent = 'Now Playing: 🌙 Original Dark';
+      themeButtons.forEach(btn => btn.classList.toggle('active', btn.dataset.theme === 'dark'));
+      debugLog('Theme reset to original Dark', 'info');
+    }
+    themeButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const themeId = btn.dataset.theme;
+        if (themeId === 'dark') resetToOriginal();
+        else applyTheme(themeId);
+        if (navigator.vibrate) navigator.vibrate(10);
+      });
+    });
+    resetToOriginal();
+    Object.values(themes).forEach(theme => {
+      if (theme.variables['--bg-image'] && theme.variables['--bg-image'] !== 'none') {
+        const match = theme.variables['--bg-image'].match(/url\("(.+)"\)/);
+        if (match && match[1]) { const img = new Image(); img.src = match[1]; }
+      }
+    });
+
+    // ==================== ORIGINAL GAME LOGIC ====================
+    const heartLayout = [
+      [0,0,1,1,0,1,1,0,0],
+      [0,1,1,1,1,1,1,1,0],
+      [1,1,1,1,1,1,1,1,1],
+      [0,1,1,1,1,1,1,1,0],
+      [0,0,1,1,1,1,1,0,0],
+      [0,0,0,1,1,1,0,0,0],
+      [0,0,0,0,1,0,0,0,0]
+    ];
+    const pairImages = [
+"https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=800&h=600&fit=crop","https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?w=800&h=600&fit=crop","https://images.unsplash.com/photo-1470770841072-f978cf4d019e?w=800&h=600&fit=crop","https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=800&h=600&fit=crop","https://images.unsplash.com/photo-1501785888041-af3ef285b470?w=800&h=600&fit=crop","https://images.unsplash.com/photo-1448375240586-882707db888b?w=800&h=600&fit=crop",
+"https://images.unsplash.com/photo-1465146344425-f00d5f5c8f07?w=800&h=600&fit=crop","https://images.unsplash.com/photo-1433086966358-54859d0ed716?w=800&h=600&fit=crop","https://images.unsplash.com/photo-1426604966848-d7adac402bff?w=800&h=600&fit=crop","https://images.unsplash.com/photo-1447752875215-b2761acb3c5d?w=800&h=600&fit=crop","https://images.unsplash.com/photo-1472214103451-9374bd1c798e?w=800&h=600&fit=crop","https://images.unsplash.com/photo-1502082553048-f009c37129b9?w=800&h=600&fit=crop",
+"https://images.unsplash.com/photo-1443890923422-7819ed4101c0?w=800&h=600&fit=crop","https://images.unsplash.com/photo-1493246507139-91e8fad9978e?w=800&h=600&fit=crop","https://images.unsplash.com/photo-1511497584788-876760111969?w=800&h=600&fit=crop","https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=800&h=600&fit=crop","https://images.unsplash.com/photo-1469474968028-56623f02e42e?w=800&h=600&fit=crop","https://images.unsplash.com/photo-1504208434309-cb69f4fe52b0?w=800&h=600&fit=crop",
+    ];
+    const boardEl = document.getElementById("board");
+    const movesEl = document.getElementById("moves");
+    const matchesEl = document.getElementById("matches");
+    const restartBtn = document.getElementById("restartBtn");
+    const surpriseModal = document.getElementById("surprise");
+    const closeSurpriseBtn = document.getElementById("closeSurprise");
+    const totalActiveSlots = heartLayout.flat().filter(Boolean).length;
+    const totalPairsNeeded = totalActiveSlots / 2;
+    let cards = [];
+    let firstCard = null;
+    let secondCard = null;
+    let lockBoard = false;
+    let moves = 0;
+    let matchedPairs = 0;
+    let cheatSequence = [];
+    let cheatRunning = false;
+    let gameActive = true;
+    let multiplayerActive = false;
+    let multiplayerMode = null;
+    let roomId = null;
+    let playerId = null;
+    let isHost = false;
+    let firebaseListeners = [];
+    let competitiveOpponentState = { matchedPairs: 0, moves: 0 };
+    let playerName = 'You';  // new: store the display name
+
+    function shuffle(array) {
+      const copy = [...array];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+    function buildDeck() {
+      if (pairImages.length < totalPairsNeeded) throw new Error(`Need at least ${totalPairsNeeded} images.`);
+      const selected = pairImages.slice(0, totalPairsNeeded);
+      return shuffle(selected.flatMap((image, index) => [
+        { id: `${index}-a`, pairId: index, image },
+        { id: `${index}-b`, pairId: index, image }
+      ]));
+    }
+    function updateHud() {
+      movesEl.textContent = `Moves: ${moves}`;
+      matchesEl.textContent = `Matches: ${matchedPairs}/${totalPairsNeeded}`;
+    }
+    function createCard(cardData, index) {
+      const button = document.createElement("button");
+      button.className = "card";
+      button.type = "button";
+      button.dataset.id = cardData.id;
+      button.dataset.pairId = String(cardData.pairId);
+      button.dataset.index = String(index);
+      button.setAttribute("aria-label", "Memory card");
+      button.innerHTML = `
+        <div class="card-inner">
+          <div class="face front"></div>
+          <div class="face back" style="background-image:url('${cardData.image}')"></div>
+        </div>`;
+      button.addEventListener("click", () => flipCard(button));
+      return button;
+    }
+    function renderBoard(deckOverride = null) {
+      boardEl.innerHTML = "";
+      const deck = deckOverride || buildDeck();
+      let deckIndex = 0;
+      cards = [];
+      heartLayout.forEach(row => {
+        row.forEach(cell => {
+          if (!cell) {
+            const spacer = document.createElement("div");
+            spacer.className = "empty";
+            boardEl.appendChild(spacer);
+            return;
+          }
+          const card = createCard(deck[deckIndex], deckIndex);
+          cards.push(card);
+          boardEl.appendChild(card);
+          deckIndex += 1;
+        });
+      });
+      debugLog(`Board rendered with ${cards.length} cards`, 'info');
+    }
+    function flipCard(card) {
+      if (!gameActive) return;
+      if (lockBoard || cheatRunning || card === firstCard || card.classList.contains("matched") || card.classList.contains("flipped")) return;
+      card.classList.add("flipped");
+      gsap.fromTo(card, { scale: 0.92 }, { scale: 1, duration: 0.2, ease: 'back.out(2)' });
+      if (multiplayerActive && multiplayerMode === 'collaboration' && firebaseDB) syncFlipToFirebase(card.dataset.index);
+      if (!firstCard) { firstCard = card; return; }
+      secondCard = card;
+      lockBoard = true;
+      moves += 1;
+      updateHud();
+      if (multiplayerActive && multiplayerMode === 'collaboration' && firebaseDB) syncMovesToFirebase();
+      if (multiplayerActive && multiplayerMode === 'competitive' && firebaseDB) syncCompetitiveState();
+      const isMatch = firstCard.dataset.pairId === secondCard.dataset.pairId;
+      if (isMatch) handleMatch();
+      else handleMismatch();
+    }
+    function handleMatch() {
+      firstCard.classList.add("matched");
+      secondCard.classList.add("matched");
+      matchedPairs += 1;
+      updateHud();
+      gsap.fromTo([firstCard, secondCard], { scale: 1 }, { scale: 1.12, duration: 0.25, yoyo: true, repeat: 1, ease: 'power2.out' });
+      const rect1 = firstCard.getBoundingClientRect(), rect2 = secondCard.getBoundingClientRect();
+      spawnMiniConfetti((rect1.left + rect1.right) / 2, (rect1.top + rect1.bottom) / 2);
+      spawnMiniConfetti((rect2.left + rect2.right) / 2, (rect2.top + rect2.bottom) / 2);
+      if (multiplayerActive && multiplayerMode === 'collaboration' && firebaseDB) syncMatchToFirebase(firstCard.dataset.index, secondCard.dataset.index);
+      if (multiplayerActive && multiplayerMode === 'competitive' && firebaseDB) syncCompetitiveState();
+      resetTurn();
+      if (matchedPairs === totalPairsNeeded) {
+        gameActive = false;
+        setTimeout(() => {
+          if (multiplayerActive && multiplayerMode === 'collaboration') showVictoryWithContributions();
+          else { surpriseModal.classList.add("show"); spawnBigConfetti(); }
+          debugLog('🎉 Game completed!', 'success');
+        }, 500);
+      }
+    }
+    function handleMismatch() {
+      gsap.to([firstCard, secondCard], {
+        x: gsap.utils.random(-4, 4), y: gsap.utils.random(-2, 2), rotation: gsap.utils.random(-2, 2),
+        duration: 0.08, repeat: 3, yoyo: true,
+        onComplete: () => gsap.set([firstCard, secondCard], { x: 0, y: 0, rotation: 0 })
+      });
+      setTimeout(() => {
+        firstCard.classList.remove("flipped");
+        secondCard.classList.remove("flipped");
+        resetTurn();
+        if (multiplayerActive && multiplayerMode === 'collaboration' && firebaseDB) syncResetToFirebase();
+      }, 900);
+    }
+    function resetTurn() { [firstCard, secondCard, lockBoard] = [null, null, false]; }
+    function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+    async function runCheatReveal() {
+      if (cheatRunning || matchedPairs === totalPairsNeeded || !gameActive) return;
+      cheatRunning = true; lockBoard = true; firstCard = null; secondCard = null;
+      const unmatchedByPair = new Map();
+      cards.forEach(card => { if (card.classList.contains("matched")) return; const pid = card.dataset.pairId; if (!unmatchedByPair.has(pid)) unmatchedByPair.set(pid, []); unmatchedByPair.get(pid).push(card); });
+      for (const pairCards of unmatchedByPair.values()) {
+        const [cardA, cardB] = pairCards;
+        if (!cardA || !cardB) continue;
+        cardA.classList.add("flipped"); await sleep(120);
+        cardB.classList.add("flipped"); await sleep(240);
+        cardA.classList.add("matched"); cardB.classList.add("matched");
+        matchedPairs += 1; updateHud();
+        if (multiplayerActive && multiplayerMode === 'collaboration' && firebaseDB) {
+          syncMatchToFirebase(cardA.dataset.index, cardB.dataset.index);
+          syncMovesToFirebase();
+        }
+        await sleep(110);
+      }
+      cheatRunning = false; lockBoard = false;
+      if (matchedPairs === totalPairsNeeded) {
+        gameActive = false;
+        if (multiplayerActive && multiplayerMode === 'collaboration') {
+          syncVictoryToFirebase();
+          setTimeout(showVictoryWithContributions, 500);
+        } else {
+          setTimeout(() => { surpriseModal.classList.add("show"); spawnBigConfetti(); }, 350);
+        }
+      }
+      debugLog('Cheat code activated!', 'warn');
+    }
+    function syncVictoryToFirebase() {
+      if (!firebaseDB || !roomId) return;
+      firebaseDB.ref(`rooms/${roomId}/gameState/gameActive`).set(false);
+      firebaseDB.ref(`rooms/${roomId}/gameState/winner`).set(isHost?'host':'guest');
+    }
+    function handleCheatKey(event) {
+      // Now works in single-player AND collaboration multiplayer
+      if (multiplayerActive && multiplayerMode !== 'collaboration') return;
+      const key = event.key.toLowerCase();
+      if (!["a","b","c"].includes(key)) { cheatSequence = []; return; }
+      cheatSequence.push(key);
+      if (cheatSequence.length > 3) cheatSequence.shift();
+      if (cheatSequence.join("") === "abc") { cheatSequence = []; runCheatReveal(); }
+    }
+    function spawnMiniConfetti(x, y) {
+      if (typeof confetti !== 'undefined') confetti({ particleCount: 30, spread: 40, origin: { x: x/window.innerWidth, y: y/window.innerHeight }, colors: ['#ff4d6d','#ff6b8b','#ffc107','#ffffff'], zIndex: 10002 });
+    }
+    function spawnBigConfetti() {
+      if (typeof confetti !== 'undefined') {
+        const duration = 2000; const end = Date.now() + duration;
+        (function frame() {
+          confetti({ particleCount: 4, angle: 60, spread: 55, origin: { x: 0, y: 0.7 }, colors: ['#ff4d6d','#ff6b8b'], zIndex: 10002 });
+          confetti({ particleCount: 4, angle: 120, spread: 55, origin: { x: 1, y: 0.7 }, colors: ['#ffc107','#ffffff'], zIndex: 10002 });
+          if (Date.now() < end) requestAnimationFrame(frame);
+        })();
+      }
+    }
+    function initSinglePlayer() {
+      multiplayerActive = false; multiplayerMode = null; roomId = null; playerId = null; isHost = false;
+      gameActive = true; firstCard = null; secondCard = null; lockBoard = false;
+      moves = 0; matchedPairs = 0; cheatSequence = []; cheatRunning = false;
+      competitiveOpponentState = { matchedPairs: 0, moves: 0 };
+      playerName = 'You';
+      surpriseModal.classList.remove("show");
+      document.getElementById('compHud').style.display = 'none';
+      document.getElementById('raceBar').style.display = 'none';
+      document.getElementById('goLiveBtn').classList.remove('connected');
+      document.getElementById('goLiveBtn').querySelector('.btn-text').textContent = '🎮 Go Live';
+      cleanupFirebaseListeners();
+      renderBoard(); updateHud();
+      debugLog('Single-player mode initialized', 'success');
+    }
+    restartBtn.addEventListener("click", () => {
+      if (multiplayerActive) { if (confirm('Exit multiplayer and restart single-player?')) { leaveMultiplayerRoom(); initSinglePlayer(); } }
+      else initSinglePlayer();
+    });
+    closeSurpriseBtn.addEventListener("click", () => { surpriseModal.classList.remove("show"); if (multiplayerActive && isHost) updateMPModalForRematch(); });
+    window.addEventListener("keydown", handleCheatKey);
+
+    // ==================== FIREBASE SETUP ====================
+    const firebaseConfig = {
+apiKey: "AIzaSyAtMqS-_Z3cRMi1fOQIx5tVfLkidcQp634",
+  authDomain: "gamesresume-fb135.firebaseapp.com",
+  databaseURL: "https://gamesresume-fb135-default-rtdb.firebaseio.com",
+  projectId: "gamesresume-fb135",
+  storageBucket: "gamesresume-fb135.firebasestorage.app",
+  messagingSenderId: "153238555497",
+  appId: "1:153238555497:web:42d118dc6517bee8444bf8"
+    };
+    let firebaseApp = null, firebaseDB = null, firebaseAuth = null, firebaseInitialized = false;
+    function initFirebase() {
+      if (firebaseInitialized) return true;
+      try {
+        if (typeof firebase === 'undefined') { debugLog('Firebase SDK not loaded', 'error'); return false; }
+        firebaseApp = firebase.initializeApp(firebaseConfig, 'memoryGameApp');
+        firebaseDB = firebase.database(firebaseApp);
+        firebaseAuth = firebase.auth(firebaseApp);
+        firebaseInitialized = true;
+        debugLog('Firebase initialized successfully', 'success');
+        debugStatus.textContent = '● Firebase Connected'; debugStatus.style.color = '#0f0';
+        return true;
+      } catch(e) { debugLog('Firebase init error: '+e.message, 'error'); debugStatus.textContent = '● Firebase Error'; debugStatus.style.color = '#f00'; return false; }
+    }
+    async function signInAnonymously() {
+      if (!firebaseAuth) return 'local_' + Date.now();
+      try { const credential = await firebaseAuth.signInAnonymously(); return credential.user.uid; }
+      catch(e) { return 'local_' + Date.now() + '_' + Math.random().toString(36).substr(2,6); }
+    }
+    function cleanupFirebaseListeners() {
+      firebaseListeners.forEach(ref => { if (ref && typeof ref.off === 'function') ref.off(); });
+      firebaseListeners = [];
+    }
+    function syncFlipToFirebase(cardIndex) {
+      if (!firebaseDB || !roomId) return;
+      const flipRef = firebaseDB.ref(`rooms/${roomId}/gameState/flippedCards`);
+      flipRef.transaction(current => { const arr = current || []; if (!arr.includes(cardIndex)) arr.push(cardIndex); return arr; }).catch(e => debugLog('Sync flip error: '+e.message, 'error'));
+    }
+    function syncMovesToFirebase() {
+      if (!firebaseDB || !roomId) return;
+      firebaseDB.ref(`rooms/${roomId}/gameState/moves`).set(moves).catch(e => debugLog('Sync moves error: '+e.message, 'error'));
+      firebaseDB.ref(`rooms/${roomId}/gameState/lastMoveBy`).set(isHost?'host':'guest');
+    }
+    function syncMatchToFirebase(idx1, idx2) {
+      if (!firebaseDB || !roomId) return;
+      const matchRef = firebaseDB.ref(`rooms/${roomId}/gameState/matchedIndices`);
+      matchRef.transaction(current => { const arr = current || []; if (!arr.includes(idx1)) arr.push(idx1); if (!arr.includes(idx2)) arr.push(idx2); return arr; });
+      firebaseDB.ref(`rooms/${roomId}/gameState/matchedPairs`).set(matchedPairs);
+      firebaseDB.ref(`rooms/${roomId}/gameState/lastMoveBy`).set(isHost?'host':'guest');
+    }
+    function syncResetToFirebase() {
+      if (!firebaseDB || !roomId) return;
+      firebaseDB.ref(`rooms/${roomId}/gameState/flippedCards`).set([]);
+    }
+    function syncCompetitiveState() {
+      if (!firebaseDB || !roomId || !playerId) return;
+      const role = isHost ? 'host' : 'guest';
+      firebaseDB.ref(`rooms/${roomId}/competitive/${role}`).update({ matchedPairs, moves, completed: matchedPairs===totalPairsNeeded });
+    }
+    function applyRemoteFlip(cardIndex) {
+      const card = cards.find(c => c.dataset.index === String(cardIndex));
+      if (card && !card.classList.contains('flipped') && !card.classList.contains('matched')) card.classList.add('flipped');
+    }
+    function applyRemoteReset() {
+      cards.forEach(card => { if (!card.classList.contains('matched') && card.classList.contains('flipped')) card.classList.remove('flipped'); });
+      resetTurn();
+    }
+    function applyRemoteMatch(idx1, idx2) {
+      const card1 = cards.find(c => c.dataset.index === String(idx1));
+      const card2 = cards.find(c => c.dataset.index === String(idx2));
+      if (card1) card1.classList.add('matched','flipped');
+      if (card2) card2.classList.add('matched','flipped');
+      if (card1) { const rect = card1.getBoundingClientRect(); spawnMiniConfetti((rect.left+rect.right)/2, (rect.top+rect.bottom)/2); }
+      if (card2) { const rect = card2.getBoundingClientRect(); spawnMiniConfetti((rect.left+rect.right)/2, (rect.top+rect.bottom)/2); }
+    }
+
+    // ==================== MULTIPLAYER MODAL & FLOW ====================
+    const mpModalOverlay = document.getElementById('mpModalOverlay'), mpModal = document.getElementById('mpModal');
+    const goLiveBtn = document.getElementById('goLiveBtn');
+    const chatContainer = document.getElementById('chatContainer'), chatMessages = document.getElementById('chatMessages');
+    const chatInput = document.getElementById('chatInput'), sendChatBtn = document.getElementById('sendChatBtn');
+    const typingIndicator = document.getElementById('typingIndicator'), chatInputArea = document.getElementById('chatInputArea');
+    const chatHeader = document.getElementById('chatHeader'), unreadBadge = document.getElementById('unreadBadge');
+    const compHud = document.getElementById('compHud'), raceBar = document.getElementById('raceBar');
+    const hostProgress = document.getElementById('hostProgress'), guestProgress = document.getElementById('guestProgress');
+    let unreadCount = 0, typingTimeout = null;
+
+    function openMPModal() { mpModalOverlay.classList.add('active'); gsap.fromTo(mpModal, {scale:0.9,opacity:0},{scale:1,opacity:1,duration:0.35,ease:'back.out(1.7)'}); renderMainMenu(); }
+    function closeMPModal() { gsap.to(mpModal, {scale:0.9,opacity:0,duration:0.25,onComplete:()=>mpModalOverlay.classList.remove('active')}); }
+    function renderMainMenu() {
+      mpModal.innerHTML = `
+        <h2>🎮 Multiplayer</h2>
+        <p style="opacity:0.7;margin-bottom:16px;">Play with a friend in real-time!</p>
+        <button class="mp-btn primary" id="hostGameBtn">👑 Host Game</button>
+        <button class="mp-btn" id="joinGameBtn">🔗 Join Game</button>
+        <button class="mp-btn danger" id="backToSoloBtn">← Back to Solo</button>`;
+      document.getElementById('hostGameBtn').addEventListener('click', startHostGame);
+      document.getElementById('joinGameBtn').addEventListener('click', renderJoinScreen);
+      document.getElementById('backToSoloBtn').addEventListener('click', ()=>{ closeMPModal(); initSinglePlayer(); });
+    }
+    async function startHostGame() {
+      if (!initFirebase()) { showToast('Firebase not configured.','error'); return; }
+      playerId = await signInAnonymously(); isHost = true;
+      roomId = generateRoomCode();
+      const snap = await firebaseDB.ref(`rooms/${roomId}`).get();
+      if (snap.exists()) roomId = generateRoomCode();
+      // Host name input
+      mpModal.innerHTML = `
+        <h2>Your Name</h2>
+        <input type="text" class="name-input" id="hostNameInput" placeholder="Enter your name" maxlength="15" value="Host">
+        <button class="mp-btn primary" id="confirmHostNameBtn">Create Room</button>`;
+      document.getElementById('confirmHostNameBtn').addEventListener('click', async () => {
+        playerName = document.getElementById('hostNameInput').value.trim() || 'Host';
+        const roomData = {
+          hostId: playerId, guestId: null, status: 'waiting', createdAt: firebase.database.ServerValue.TIMESTAMP, mode: null,
+          gameState: { board: buildDeck(), flippedCards: [], matchedPairs: 0, matchedIndices: [], moves: 0, gameActive: true, winner: null, lastMoveBy: null, syncVersion: 0 },
+          competitive: { host: { matchedPairs:0, moves:0, completed:false }, guest: { matchedPairs:0, moves:0, completed:false } },
+          players: { host: { name: playerName, ready:true, score:0, status:'online' }, guest: { name:'Guest', ready:false, score:0, status:'offline' } },
+          contributions: { host:0, guest:0 }
+        };
+        await firebaseDB.ref(`rooms/${roomId}`).set(roomData);
+        debugLog(`Room created: ${roomId}`, 'success');
+        renderHostWaitingScreen();
+      });
+    }
+    function generateRoomCode() { return String(Math.floor(1000+Math.random()*9000)); }
+    function renderHostWaitingScreen() {
+      mpModal.innerHTML = `
+        <h2>🎮 Room Created!</h2><div class="room-code-display">${roomId}</div>
+        <button class="mp-btn" id="copyCodeBtn">📋 Copy Code</button>
+        <div class="status-row"><span class="status-dot"></span><span>Waiting for ${playerName}...</span></div>
+        <div style="margin-top:12px;font-size:0.85rem;opacity:0.7;"><div>👤 ${playerName} (You)</div><div>👤 Guest: Waiting...</div></div>
+        <button class="mp-btn danger" id="cancelHostBtn">🚪 Cancel</button>`;
+      document.getElementById('copyCodeBtn').addEventListener('click', ()=>{ navigator.clipboard.writeText(roomId).then(()=>showToast('Code copied!','success')).catch(()=>showToast('Could not copy','error')); });
+      document.getElementById('cancelHostBtn').addEventListener('click', ()=>{ cleanupRoom(); renderMainMenu(); });
+      goLiveBtn.classList.add('connected'); goLiveBtn.querySelector('.btn-text').textContent = '🔴 Live';
+      const guestRef = firebaseDB.ref(`rooms/${roomId}/guestId`);
+      guestRef.on('value', (snap) => { if (snap.exists() && snap.val()) { debugLog('Guest joined!','success'); renderModeSelection(); } });
+      firebaseListeners.push(guestRef);
+      setTimeout(async ()=>{
+        const rs = await firebaseDB.ref(`rooms/${roomId}`).get();
+        if (rs.exists() && rs.val().status==='waiting' && !rs.val().guestId) { debugLog('Room timed out','warn'); showToast('Room expired','warning'); cleanupRoom(); }
+      }, 120000);
+    }
+    function renderJoinScreen() {
+      mpModal.innerHTML = `
+        <h2>🔗 Join Game</h2>
+        <input type="text" class="name-input" id="guestNameInput" placeholder="Your name" maxlength="15" value="Guest">
+        <input type="text" maxlength="4" inputmode="numeric" class="room-code-input" id="roomCodeInput" placeholder="1234">
+        <button class="mp-btn primary" id="connectBtn" disabled>🔗 Connect</button>
+        <button class="mp-btn" id="backToMenuBtn">← Back</button><p id="joinError" style="color:#ef4444;font-size:0.8rem;margin-top:8px;"></p>`;
+      const codeInput = document.getElementById('roomCodeInput'), connectBtn = document.getElementById('connectBtn'), joinError = document.getElementById('joinError');
+      const nameInput = document.getElementById('guestNameInput');
+      codeInput.addEventListener('input', ()=>{ codeInput.value = codeInput.value.replace(/[^0-9]/g,''); connectBtn.disabled = codeInput.value.length!==4; });
+      codeInput.focus();
+      connectBtn.addEventListener('click', async ()=>{
+        const code = codeInput.value; if (code.length!==4) return;
+        playerName = nameInput.value.trim() || 'Guest';
+        if (!initFirebase()) { joinError.textContent='Firebase not configured'; return; }
+        connectBtn.disabled=true; connectBtn.textContent='Connecting...'; joinError.textContent='';
+        try {
+          const snapshot = await firebaseDB.ref(`rooms/${code}`).get();
+          if (!snapshot.exists()) { joinError.textContent='❌ Room not found.'; connectBtn.disabled=false; connectBtn.textContent='🔗 Connect'; return; }
+          const roomData = snapshot.val();
+          if (roomData.status!=='waiting') { joinError.textContent='🚫 Room not accepting.'; connectBtn.disabled=false; connectBtn.textContent='🔗 Connect'; return; }
+          if (roomData.guestId) { joinError.textContent='🚫 Room full.'; connectBtn.disabled=false; connectBtn.textContent='🔗 Connect'; return; }
+          playerId = await signInAnonymously(); isHost = false; roomId = code;
+          await firebaseDB.ref(`rooms/${roomId}/guestId`).set(playerId);
+          await firebaseDB.ref(`rooms/${roomId}/status`).set('ready');
+          await firebaseDB.ref(`rooms/${roomId}/players/guest`).update({ name: playerName, ready:true, status:'online' });
+          debugLog(`Joined room: ${roomId} as ${playerName}`,'success'); showToast('Connected!','success');
+          goLiveBtn.classList.add('connected'); goLiveBtn.querySelector('.btn-text').textContent = '🔴 Live';
+          renderModeSelection();
+        } catch(e) { joinError.textContent='🌐 Connection error.'; connectBtn.disabled=false; connectBtn.textContent='🔗 Connect'; }
+      });
+      document.getElementById('backToMenuBtn').addEventListener('click', renderMainMenu);
+    }
+    function renderModeSelection() {
+      mpModal.innerHTML = `
+        <h2>✨ Choose Mode</h2>
+        <button class="mp-btn" id="collabModeBtn">🤝 Collaboration<br><small>Play together</small></button>
+        <button class="mp-btn" id="compModeBtn">⚔️ Competitive<br><small>Race to win!</small></button>`;
+      document.getElementById('collabModeBtn').addEventListener('click', ()=>startGame('collaboration'));
+      document.getElementById('compModeBtn').addEventListener('click', ()=>startGame('competitive'));
+    }
+    async function startGame(mode) {
+      multiplayerActive = true; multiplayerMode = mode; gameActive = true;
+      firstCard=null; secondCard=null; lockBoard=false; moves=0; matchedPairs=0; cheatSequence=[]; cheatRunning=false;
+      competitiveOpponentState = { matchedPairs:0, moves:0 }; surpriseModal.classList.remove("show");
+      await firebaseDB.ref(`rooms/${roomId}/mode`).set(mode);
+      await firebaseDB.ref(`rooms/${roomId}/status`).set('playing');
+      closeMPModal(); setupChat(); setupReactionListener();
+      document.getElementById('compHud').style.display = mode==='competitive'?'flex':'none';
+      document.getElementById('raceBar').style.display = mode==='competitive'?'flex':'none';
+      if (mode==='collaboration') setupCollaborationMode();
+      else setupCompetitiveMode();
+      updateHud(); showToast(`Game started! Mode: ${mode}`,'success');
+      // Opponent disconnect detection
+      const opponentRole = isHost?'guest':'host';
+      const opponentStatusRef = firebaseDB.ref(`rooms/${roomId}/players/${opponentRole}/status`);
+      opponentStatusRef.on('value', (snap)=>{
+        const status = snap.val();
+        if (status === 'offline' && gameActive && matchedPairs !== totalPairsNeeded) {
+          gameActive = false;
+          showToast('⚠️ Opponent disconnected','warning',5000);
+          mpModal.innerHTML = `<h2>⚠️ Opponent Left</h2><p>The other player disconnected.</p><button class="mp-btn" id="exitToMenuFromDisc">🏠 Return to Menu</button>`;
+          mpModalOverlay.classList.add('active');
+          document.getElementById('exitToMenuFromDisc').addEventListener('click', ()=>{ closeMPModal(); leaveMultiplayerRoom(); initSinglePlayer(); });
+          debugLog('Opponent disconnected','warn');
+        }
+      });
+      firebaseListeners.push(opponentStatusRef);
+    }
+
+    // ---------- COLLABORATION SYNC ----------
+    function setupCollaborationMode() {
+      const contribRef = firebaseDB.ref(`rooms/${roomId}/contributions`);
+      if (isHost) {
+        const deck = buildDeck();
+        firebaseDB.ref(`rooms/${roomId}/gameState/board`).set(deck);
+        firebaseDB.ref(`rooms/${roomId}/gameState/gameActive`).set(true);
+        firebaseDB.ref(`rooms/${roomId}/gameState/matchedPairs`).set(0);
+        firebaseDB.ref(`rooms/${roomId}/gameState/matchedIndices`).set([]);
+        firebaseDB.ref(`rooms/${roomId}/gameState/flippedCards`).set([]);
+        firebaseDB.ref(`rooms/${roomId}/gameState/moves`).set(0);
+        firebaseDB.ref(`rooms/${roomId}/gameState/lastMoveBy`).set(null);
+        contribRef.set({ host:0, guest:0 });
+        renderBoard(deck);
+      } else {
+        const boardRef = firebaseDB.ref(`rooms/${roomId}/gameState/board`);
+        boardRef.on('value', (snap)=>{ if (snap.exists()) renderBoard(snap.val()); });
+        firebaseListeners.push(boardRef);
+      }
+      let lastFlippedLength = 0;
+      const flippedRef = firebaseDB.ref(`rooms/${roomId}/gameState/flippedCards`);
+      flippedRef.on('value', (snap)=>{
+        const flipped = snap.val() || [];
+        if (flipped.length===0 && firstCard===null) { applyRemoteReset(); lastFlippedLength=0; }
+        else if (flipped.length > lastFlippedLength) {
+          for (let i=lastFlippedLength; i<flipped.length; i++) applyRemoteFlip(flipped[i]);
+          lastFlippedLength = flipped.length;
+        }
+      });
+      firebaseListeners.push(flippedRef);
+      let lastMatchedCount = 0;
+      const matchedRef = firebaseDB.ref(`rooms/${roomId}/gameState/matchedIndices`);
+      matchedRef.on('value', (snap)=>{
+        const matched = snap.val() || [];
+        if (matched.length > lastMatchedCount && matched.length >= 2) {
+          const newMatches = matched.slice(lastMatchedCount);
+          for (let i=0; i<newMatches.length; i+=2) if (newMatches[i+1]!==undefined) applyRemoteMatch(newMatches[i], newMatches[i+1]);
+          lastMatchedCount = matched.length;
+        }
+      });
+      firebaseListeners.push(matchedRef);
+      const pairsRef = firebaseDB.ref(`rooms/${roomId}/gameState/matchedPairs`);
+      pairsRef.on('value', (snap)=>{
+        const val = snap.val() || 0;
+        if (val !== matchedPairs) {
+          matchedPairs = val;
+          updateHud();
+          if (matchedPairs === totalPairsNeeded && gameActive) {
+            gameActive = false;
+            setTimeout(showVictoryWithContributions, 500);
+          }
+        }
+      });
+      firebaseListeners.push(pairsRef);
+      const movesRef = firebaseDB.ref(`rooms/${roomId}/gameState/moves`);
+      movesRef.on('value', (snap)=>{ if (snap.exists()) { moves = snap.val(); updateHud(); } });
+      firebaseListeners.push(movesRef);
+      const lastMoveRef = firebaseDB.ref(`rooms/${roomId}/gameState/lastMoveBy`);
+      lastMoveRef.on('value', (snap)=>{
+        const who = snap.val();
+        if (who === 'host' || who === 'guest') {
+          contribRef.child(who).transaction(count => (count||0) + 1);
+        }
+      });
+      firebaseListeners.push(lastMoveRef);
+    }
+
+    async function showVictoryWithContributions() {
+      const snap = await firebaseDB.ref(`rooms/${roomId}/contributions`).once('value');
+      const contribs = snap.val() || { host:0, guest:0 };
+      const hostName = firebaseDB.ref(`rooms/${roomId}/players/host/name`).once('value').then(s => s.val()||'Host');
+      const guestName = firebaseDB.ref(`rooms/${roomId}/players/guest/name`).once('value').then(s => s.val()||'Guest');
+      const hName = await hostName, gName = await guestName;
+      surpriseModal.querySelector('.surprise-card').innerHTML = `
+        <img src="1234567.gif" alt="Celebration!"><br>
+        <h2 style="color:#ff6b8b;">🎉 You both win! 🎉</h2>
+        <p>${hName} flips <strong>${contribs.host}</strong> pairs</p>
+        <p>${gName} flips <strong>${contribs.guest}</strong> pairs</p>
+        <button class="close-btn" id="closeVictoryBtn">Close</button>`;
+      document.getElementById('closeVictoryBtn').addEventListener('click', ()=>{ surpriseModal.classList.remove('show'); updateMPModalForRematch(); });
+      surpriseModal.classList.add('show'); spawnBigConfetti();
+    }
+
+    // ---------- COMPETITIVE MODE ----------
+    function setupCompetitiveMode() {
+      const deck = buildDeck(); renderBoard(deck);
+      gameActive=true; matchedPairs=0; moves=0; updateHud();
+      const opponentRole = isHost?'guest':'host';
+      const compRef = firebaseDB.ref(`rooms/${roomId}/competitive/${opponentRole}`);
+      compRef.on('value', (snap)=>{ if(snap.exists()){ competitiveOpponentState=snap.val(); updateCompetitiveHUD(); if(competitiveOpponentState.completed) handleOpponentWon(); } });
+      firebaseListeners.push(compRef);
+      syncCompetitiveState(); updateCompetitiveHUD();
+    }
+    function updateCompetitiveHUD() {
+      const total = totalPairsNeeded;
+      const myProgress = Math.round((matchedPairs/total)*100), oppProgress = Math.round(((competitiveOpponentState.matchedPairs||0)/total)*100);
+      compHud.innerHTML = `
+        <div class="player-stat ${myProgress>=oppProgress?'winning':''}"><strong>You</strong><br>🃏 ${matchedPairs}/${total} | 🎯 ${moves} moves</div>
+        <div class="player-stat ${oppProgress>myProgress?'winning':''}"><strong>Opponent</strong><br>🃏 ${competitiveOpponentState.matchedPairs||0}/${total} | 🎯 ${competitiveOpponentState.moves||0} moves</div>`;
+      hostProgress.style.width = isHost ? myProgress+'%' : oppProgress+'%';
+      guestProgress.style.width = isHost ? oppProgress+'%' : myProgress+'%';
+    }
+    function handleOpponentWon() {
+      gameActive = false; showToast('🏆 Opponent won!','warning');
+      setTimeout(()=>{ surpriseModal.classList.add("show"); surpriseModal.querySelector('img').src='1234567.gif'; }, 400);
+    }
+    function updateMPModalForRematch() {
+      mpModal.innerHTML = `<h2>🏆 Game Over!</h2><p>What next?</p><button class="mp-btn primary" id="rematchBtn">🔄 Rematch</button><button class="mp-btn" id="backToMenuBtn2">← Menu</button>`;
+      mpModalOverlay.classList.add('active'); gsap.fromTo(mpModal,{scale:0.9,opacity:0},{scale:1,opacity:1,duration:0.35});
+      document.getElementById('rematchBtn').addEventListener('click',()=>{ closeMPModal(); startGame(multiplayerMode||'collaboration'); });
+      document.getElementById('backToMenuBtn2').addEventListener('click',()=>{ closeMPModal(); leaveMultiplayerRoom(); initSinglePlayer(); });
+    }
+    async function cleanupRoom() {
+      if (firebaseDB && roomId && isHost) { try { await firebaseDB.ref(`rooms/${roomId}`).remove(); } catch(e){} }
+      roomId=null; multiplayerActive=false; multiplayerMode=null; isHost=false;
+      cleanupFirebaseListeners(); chatContainer.style.display='none';
+      document.getElementById('compHud').style.display='none'; document.getElementById('raceBar').style.display='none';
+      goLiveBtn.classList.remove('connected'); goLiveBtn.querySelector('.btn-text').textContent='🎮 Go Live';
+    }
+    function leaveMultiplayerRoom() {
+      if (firebaseDB && roomId) { const role=isHost?'host':'guest'; firebaseDB.ref(`rooms/${roomId}/players/${role}/status`).set('offline'); if(!isHost) firebaseDB.ref(`rooms/${roomId}/guestId`).set(null); }
+      cleanupRoom(); initSinglePlayer();
+    }
+
+    // ==================== CHAT & REACTIONS ====================
+    function setupChat() {
+      chatContainer.style.display='flex'; chatContainer.classList.remove('collapsed'); chatInputArea.style.display='flex';
+      chatMessages.innerHTML=''; unreadCount=0; unreadBadge.style.display='none'; chatInput.value='';
+      const chatRef = firebaseDB.ref(`rooms/${roomId}/chat/messages`);
+      chatRef.on('child_added', (snap)=>{ addChatMessage(snap.val()); });
+      firebaseListeners.push(chatRef);
+      const typingRef = firebaseDB.ref(`rooms/${roomId}/chat/typing`);
+      const opponentRole = isHost?'guest':'host';
+      typingRef.child(opponentRole).on('value', (snap)=>{ typingIndicator.textContent = snap.val()?'Opponent is typing...':''; });
+      firebaseListeners.push(typingRef.child(opponentRole));
+    }
+    function addChatMessage(msg) {
+      const isOwn = msg.sender === (isHost?'host':'guest');
+      const div = document.createElement('div'); div.className = 'msg'+(isOwn?' own':'');
+      div.innerHTML = `<span class="sender">${msg.senderName||msg.sender}</span>${msg.text}`;
+      chatMessages.appendChild(div); chatMessages.scrollTop = chatMessages.scrollHeight;
+      if (!isOwn && chatContainer.classList.contains('collapsed')) { unreadCount++; unreadBadge.textContent=unreadCount; unreadBadge.style.display='flex'; }
+    }
+    function sendChatMessage() {
+      const text = chatInput.value.trim(); if(!text||!firebaseDB||!roomId) return;
+      const role = isHost?'host':'guest';
+      firebaseDB.ref(`rooms/${roomId}/chat/messages`).push({ sender:role, senderName:playerName, text, timestamp:firebase.database.ServerValue.TIMESTAMP });
+      chatInput.value=''; clearTyping();
+    }
+    function setTyping() {
+      if(!firebaseDB||!roomId) return; const role=isHost?'host':'guest';
+      firebaseDB.ref(`rooms/${roomId}/chat/typing/${role}`).set(true); clearTimeout(typingTimeout); typingTimeout=setTimeout(clearTyping,2500);
+    }
+    function clearTyping() { if(!firebaseDB||!roomId) return; const role=isHost?'host':'guest'; firebaseDB.ref(`rooms/${roomId}/chat/typing/${role}`).set(false); }
+    sendChatBtn.addEventListener('click', sendChatMessage);
+    chatInput.addEventListener('keydown',(e)=>{ if(e.key==='Enter') sendChatMessage(); setTyping(); });
+    chatInput.addEventListener('input', setTyping);
+    chatHeader.addEventListener('click',()=>{
+      chatContainer.classList.toggle('collapsed'); chatInputArea.style.display=chatContainer.classList.contains('collapsed')?'none':'flex';
+      if(!chatContainer.classList.contains('collapsed')){ unreadCount=0; unreadBadge.style.display='none'; chatMessages.scrollTop=chatMessages.scrollHeight; }
+    });
+
+    function setupReactionListener() {
+      if (!firebaseDB || !roomId) return;
+      const reactRef = firebaseDB.ref(`rooms/${roomId}/reactions`);
+      reactRef.off('child_added');
+      reactRef.on('child_added', (snap) => {
+        const reaction = snap.val();
+        const opponentRole = isHost ? 'guest' : 'host';
+        if (reaction.sender === opponentRole) {
+          const x = gsap.utils.random(0.2, 0.8) * window.innerWidth;
+          const y = gsap.utils.random(0.3, 0.6) * window.innerHeight;
+          floatEmoji(reaction.emoji, x, y);
+        }
+        setTimeout(() => snap.ref.remove(), 5000);
+      });
+      firebaseListeners.push(reactRef);
+    }
+    function sendEmojiReaction(emoji, x, y) {
+      if (!multiplayerActive || !firebaseDB || !roomId) return;
+      const role = isHost ? 'host' : 'guest';
+      firebaseDB.ref(`rooms/${roomId}/reactions`).push({ emoji, sender: role, timestamp: Date.now() });
+      const posX = x ?? gsap.utils.random(0.2, 0.8) * window.innerWidth;
+      const posY = y ?? gsap.utils.random(0.3, 0.6) * window.innerHeight;
+      floatEmoji(emoji, posX, posY);
+    }
+    function floatEmoji(emoji, x, y) {
+      const el = document.createElement('div'); el.className='float-emoji'; el.textContent=emoji;
+      el.style.left=x+'px'; el.style.top=y+'px'; document.getElementById('floatingEmojis').appendChild(el);
+      gsap.to(el, { y: y-160, x: x+gsap.utils.random(-40,40), rotation:gsap.utils.random(-25,25), opacity:0, scale:1.5, duration:1.8, ease:'power2.out', onComplete:()=>el.remove() });
+    }
+
+    document.addEventListener('dblclick', (e) => {
+      if (multiplayerActive && e.target.closest('.card')) {
+        sendEmojiReaction('❤️', e.clientX, e.clientY);
+        spawnMiniConfetti(e.clientX, e.clientY);
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (!multiplayerActive) return;
+      const emojiMap = {'0': '🤡',
+    '1': '😂',
+    '2': '🔥',
+    '3': '🤣',
+    '4': '😎',
+    '5': '🎉',
+    '6': '🐸',
+    '7': '💀',
+    '8': '🙈',
+    '9': '🦄'};
+      if (emojiMap[e.key] && !e.target.closest('input')) {
+        sendEmojiReaction(emojiMap[e.key]);
+      }
+    });
+
+    goLiveBtn.addEventListener('click', () => {
+      if (multiplayerActive) { if (confirm('Leave multiplayer?')) { leaveMultiplayerRoom(); initSinglePlayer(); openMPModal(); } }
+      else openMPModal();
+      if (navigator.vibrate) navigator.vibrate(15);
+    });
+    mpModalOverlay.addEventListener('click', (e) => { if (e.target===mpModalOverlay && !multiplayerActive) closeMPModal(); });
+    window.addEventListener('beforeunload', ()=>{
+      if (multiplayerActive && firebaseDB && roomId) {
+        const role = isHost?'host':'guest'; firebaseDB.ref(`rooms/${roomId}/players/${role}/status`).set('offline');
+        if(!isHost) firebaseDB.ref(`rooms/${roomId}/guestId`).set(null);
+      }
+    });
+
+    function initGame() { initSinglePlayer(); debugLog('Game fully initialized','success'); }
+    initGame();
+  </script>
+</body>
+</html>

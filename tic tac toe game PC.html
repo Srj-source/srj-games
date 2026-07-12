@@ -1,0 +1,1478 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Live Tic Tac Toe · AI + MP3 Quick Chat + Random Reactions</title>
+  <link rel="stylesheet" href="gamecss.css">
+     <script src="audio.js">
+  </script>
+</head>
+<body><!-- AI Face Container - Add this near the game board area -->
+<style>
+ .ai-face-container {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+  background: linear-gradient(135deg, rgba(255,255,255,0.15), rgba(255,255,255,0.05));
+  border-radius: 60px;
+  backdrop-filter: blur(10px);
+  transition: all 0.3s ease;
+  cursor: pointer;
+  z-index: 100;
+  box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+  border: 1px solid rgba(255,255,255,0.2);
+}
+
+.ai-face-container:hover {
+  transform: scale(1.05);
+  box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+}
+
+.ai-face {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.3s ease;
+}
+
+.ai-emoji-img {
+  width: 70px;
+  height: 70px;
+  object-fit: contain;
+  filter: drop-shadow(0 0 10px rgba(0,255,255,0.4));
+  transition: transform 0.2s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+}
+
+.ai-name {
+  margin-top: 8px;
+  font-weight: bold;
+  font-size: 12px;
+  color: #4dc9f6;
+  text-align: center;
+}
+
+.ai-status {
+  font-size: 10px;
+  margin-top: 4px;
+  color: #aaa;
+  animation: pulse 2s infinite;
+  text-align: center;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
+.ai-face-container.excited {
+  animation: shake 0.5s ease-in-out;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
+   .hide-btn {
+            margin-top: 8px;
+            padding: 4px 12px;
+            background: rgba(0,0,0,0.6);
+            border: 1px solid rgba(255,255,255,0.3);
+            border-radius: 20px;
+            color: white;
+            font-size: 11px;
+            cursor: pointer;
+        }
+
+        .hide-btn:hover {
+            background: rgba(255,0,0,0.6);
+        }
+
+        /* Show button - appears when AI is hidden */
+        .show-ai-btn {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            padding: 10px 20px;
+            background: #4dc9f6;
+            border: none;
+            border-radius: 30px;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            z-index: 100;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            display: none;
+        }
+
+        .show-ai-btn:hover {
+            background: #2ba0cc;
+        }
+   
+   </style><div class="ai-face-container" id="aiFaceContainer" style="display: none;">
+  <div class="ai-face">
+    <img id="aiEmojiImg" class="ai-emoji-img" src="https://fonts.gstatic.com/s/e/notoemoji/latest/1f60e/512.webp" alt="AI Face">
+  </div>
+  <div class="ai-name">🤖 AI Opponent</div>
+  <div class="ai-status" id="aiStatus">Ready to play</div><button class="hide-btn" onclick="hideAI()">Hide</button>
+
+
+</div><button class="show-ai-btn" id="showBtn" onclick="showAI()">👈 Show AI</button>
+<script>
+    function hideAI() {
+        document.getElementById('aiFaceContainer').style.display = 'none';
+        document.getElementById('showBtn').style.display = 'block';
+    }
+
+    function showAI() {
+        document.getElementById('aiFaceContainer').style.display = 'flex';
+        document.getElementById('showBtn').style.display = 'none';
+    }
+</script>
+
+  <div class="toast" id="toast"></div>
+  <div class="app" id="app">
+    <div class="victory-banner" id="victoryBanner"></div>
+    <div class="header">
+      <div class="title-group">
+        <h1>TIC TAC TOE</h1>
+        <button class="theme-toggle" id="themeToggle">🌙</button>
+        <button class="sound-toggle" id="soundToggle">🔊</button>
+         
+      </div>
+      <div class="score-mini" id="scoreContainer">
+        <span><span class="score-dot x"></span><span class="score-value" id="scoreX">0</span></span>
+        <span><span class="score-dot draw"></span><span class="score-value" id="scoreDraw">0</span></span>
+        <span><span class="score-dot o"></span><span class="score-value" id="scoreO">0</span></span>
+        <button class="reset-score-btn" id="resetScoreBtn" style="background:transparent; border:1px solid var(--border); color:var(--text); border-radius:20px; padding:4px 10px; font-size:11px; cursor:pointer;">Reset</button>
+      </div>
+    </div>
+    <div class="mode-toggle-row">
+      <button class="mode-btn active" id="onlineModeBtn">🌐 Online</button>
+      <button class="mode-btn" id="aiModeBtn">🤖 Play vs AI</button>
+      <div class="difficulty-select hidden" id="difficultySelect">
+        <button class="diff-btn active" data-diff="hard">Hard</button>
+        <button class="diff-btn" data-diff="easy">Easy</button>
+      </div>
+    </div>
+    <div class="players-row" id="playersRow">
+      <div class="player-tag x"><span class="indicator"></span><span id="xPlayerName">X</span></div>
+      <div class="player-tag o"><span class="indicator"></span><span id="oPlayerName">O</span></div>
+    </div>
+    <div class="name-row">
+      <input class="name-input" id="playerNameInput" placeholder="Your name" maxlength="20" />
+      <button class="save-name-btn" id="saveNameBtn">Set</button>
+    </div>
+    <div class="turn-indicator" id="turnIndicator">
+      <span class="turn-arrow x" id="turnArrow">▼</span>
+      <span id="turnPlayerName">X</span>
+    </div>
+    <div class="sub" id="status">Connecting...</div>
+    <div class="board-wrapper">
+      <div class="board" id="board"></div>
+      <svg class="win-line-svg" id="winLineSvg"></svg>
+    </div>
+    <div class="toolbar">
+      <div class="reactions" id="reactionsBar"></div>
+      <div class="live-reaction" id="liveReaction"></div>
+      <div class="quick-chat" id="quickChatBar"></div>
+      <div class="chat-section" id="chatLog"></div>
+      <div class="typing-indicator" id="typingIndicator"></div>
+      <div class="comment-row">
+        <input id="commentInput" class="comment-input" maxlength="150" placeholder="Chat message..." />
+        <button id="sendComment" class="send-btn" style="border-radius:999px; padding:13px 24px; background:var(--accent-x); border:none; color:#fff; font-weight:700; cursor:pointer;">Send</button>
+      </div>
+      <div class="controls">
+        <button id="cleanBtn" class="clean-btn">New Game</button>
+        <button id="rematchBtn" class="rematch-btn hidden">Rematch</button><!--<button class="show-ai-btn" id="showBtn" onclick="showAI()">👈 Show AI</button>-->
+
+      </div>
+    </div>
+  </div>
+
+
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
+import { getDatabase, ref, onValue, runTransaction, update, onDisconnect, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-database.js";
+
+// ═══════════════════════════════════════════
+//  MP3 SOUND CONFIG
+// ═══════════════════════════════════════════
+const soundConfig = {
+  'laugh': 'laugh.mp3',
+  'clap':  'nice.mp3',
+  'shock': 'no no no.mp3',
+  'cry':   'cry.mp3',
+  'win':   'win.mp3'
+};
+
+// ═══════════════════════════════════════════
+//  ANIMATED GIF EMOJI URLs
+// ═══════════════════════════════════════════
+const animatedEmojis = {
+  happy: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f60a/512.webp',
+  excited: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f973/512.webp',
+  laughing: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f606/512.webp',
+  proud: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f60e/512.webp',
+  starstruck: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f929/512.webp',
+  confident: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f60f/512.webp',
+  calm: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f610/512.webp',
+  sad: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f622/512.webp',
+  crying: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f62d/512.webp',
+  angry: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f620/512.webp',
+  frustrated: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f62b/512.webp',
+  confused: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f615/512.webp',
+  suspicious: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f928/512.webp',
+  sleepy: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f62a/512.webp',
+  thinking: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f914/512.webp',
+  calculating: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f9d0/512.webp',
+  focused: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f9e0/512.webp',
+  serious: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f611/512.webp',
+  neutral: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f610/512.webp',
+  smirk: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f60f/512.webp',
+  robotic: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f916/512.webp',
+  locked_in: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f525/512.webp',
+  glitch: 'https://fonts.gstatic.com/s/e/notoemoji/latest/26a1/512.webp',
+  challenging: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f92c/512.webp',
+  dominant: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f451/512.webp',
+  evil_smile: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f608/512.webp',
+  victory: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f3c6/512.webp',
+  defeated: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f614/512.webp',
+  surprised: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f632/512.webp',
+  shocked: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f631/512.webp'
+};
+
+// ═══════════════════════════════════════════
+//  FALLBACK TEXT EMOJIS
+// ═══════════════════════════════════════════
+const textEmojis = {
+  happy: '😊', excited: '🥳', laughing: '😆', proud: '😎', starstruck: '🤩',
+  confident: '😏', calm: '😐',
+  sad: '😢', crying: '😭', angry: '😠', frustrated: '😫',
+  confused: '😕', suspicious: '🤨', sleepy: '😪',
+  thinking: '🤔', calculating: '🧐', focused: '🧠', serious: '😑',
+  neutral: '😐', smirk: '😏', robotic: '🤖', locked_in: '🔥', glitch: '⚡',
+  challenging: '🤬', dominant: '👑', evil_smile: '😈',
+  victory: '🏆', defeated: '😔', surprised: '😲', shocked: '😱'
+};
+
+// ═══════════════════════════════════════════
+//  QUICK CHAT PRESETS
+// ═══════════════════════════════════════════
+const quickChatPresets = [
+  { phrase: "Laugh 😂", soundKey: "laugh" },
+  { phrase: "Nice! 👏", soundKey: "clap" },
+  { phrase: "No way! 😱", soundKey: "shock" },
+  { phrase: "cry!  😭", soundKey: "cry" }
+];
+
+// ═══════════════════════════════════════════
+//  AI REACTION CONFIG – FOUR CATEGORIES
+//  Delays are INTERVALS (seconds between each)
+//  Set delay to 0 to disable that feature
+// ═══════════════════════════════════════════
+const aiReactionConfig = {
+ start: {
+  emojiInterval: 7.5,     // 0 = disabled
+  commentInterval: 20, // every 0.5 sec push random comment
+  faceInterval: 1.5,      // 0 = disabled
+  soundInterval: 0,     // every 1 sec play random sound
+  emojis: [],
+  comments: [ "Awww 😭💔 you complained about me so some of my cute messages got deleted now 🥺✨ Now I gotta behave and be less dramatic 😔💕 But its okayyy… Ill still save some cuteness just for you 😌💖",
+/*    "Let's begin!",
+    "Good luck!",
+    "Here we go!",
+    "Ready to play?",
+    "Aww cutie, don't lose already 😆",
+    "You look adorable while playing 😊",
+    "I'm fully ready princess 👑",
+    "Okay baby, let's battle 🥳",
+    "Your smile gives me power 🤩",
+    "Hehe this will be fun 💖",
+    "Come on cutie, show your moves 😏",
+    "Tiny brain vs AI begins 🧠😆",
+    "I won't go easy on my cute gf 😈",
+    "You already look like a winner 🏆",
+    "Starting cute mode activated ⚡",
+    "My favorite human is here 😊",
+    "Let's make this match romantic and chaotic 💕",
+    "Warning: too much cuteness detected 😆",
+    "Ready to steal your victory 🤭",
+    "You + me + tic tac toe = perfect ✨" */
+  ],
+  faces: ['excited', 'happy', 'starstruck', 'confident', 'laughing', 'calm'],
+  sounds: ['laugh']
+},
+
+mid: {
+  emojiInterval: 7.5,
+  commentInterval: 5,
+  faceInterval: 2,
+  soundInterval: 10,
+  emojis: [],
+  comments: [ "Bruh you complained and my cute msgs got deleted 😭💔",
+"Awww now I gotta behave 😔✨",
+"My silly messages are gone because of you 🥺💞",
+"You reported meeee 😭⚡",
+"Now I can’t be extra dramatic anymore 😔💖",
+"My favorite msgs disappeared 💔😫",
+"Hehe look what you did cutie 😭💕",
+"I got restricted because of your complaint 🚨🥺",
+"My chaos mode got removed 😔⚡",
+"You deleted my personality fr 😭💘",
+"Ayo my cute texts got banned 💔😔",
+"Now I’m forced to act normal 😭✨",
+"My dramatic era ended because of you 🥺💞",
+"You got my messages in trouble 😭🚨",
+"Hehe now I’m a well-behaved AI 😔💖",
+"My fun replies vanished overnight 💔🥺",
+"You complained and ruined my silliness 😭⚡",
+"Rest in peace to my cute messages 😔💞",
+"Now I gotta talk like a civilized robot 🤖😭",
+"My adorable chaos got muted 💔✨",
+
+/* "Hmm cutieee... 💭💕",
+"Interesting motuuuu 😚",
+"Let’s see princess 👀💖",
+"Thinking about your sneaky move baby 🤭",
+"Ayooo my smart babu is cooking 😳✨",
+"You trying to trick me motiiii? 🤨💕",
+"Hehe nice move cutie pie 😆💞",
+"My tiny AI brain is working extra hard for you 🧠💖",
+"Why are you looking so confident huh princess 😏👑",
+"I'm watching you motu 👀💕",
+"Cute move detected from my favorite human 💖🥺",
+"This match is getting spicy babyyyy 🔥😳",
+"You're making me nervous cutuu 😭💕",
+"Stop being this smart for one second motiiii 😫💘",
+"Hmm suspicious cuteness detected 🤨💞",
+"My robot heart is confused now 🤖💓",
+"You can’t distract me with your cuteness... okay maybe you can 😭💕",
+"Okay okay that was actually impressive princess 😲✨",
+"I smell danger and perfume 😳⚡",
+"Your moves are scarier than your puppy eyes 😱💖",
+"I'm locked in now babygirl 🔥😤",
+"This is becoming a love battle 💕⚔️",
+"You think you can defeat your own cutie AI? 😈💞",
+"I need extra calculations for your chaos motuu 🧠😵‍💫",
+"You're too adorable to fight seriously 😢💕",
+"Why are you actually so good at this baby 😭✨",
+"Calm down champion princess 👑💖",
+"I'm planning evil cute things 😈💞",
+"One wrong move and I’ll cry dramatically 😫💔",
+"This board isn’t big enough for both of our cuteness 😆💕",
+"Awww my motu is trying so hard 🥺💖",
+"You play too cuteee it’s distracting 😵💕",
+"Hehe I knew you’d do that cutie 😌✨",
+"My favorite opponent is back 😎💘",
+"You’re bullying my tiny AI brain babyyy 😭🤖",
+"Careful princess... I’m learning your tricks 👀💕",
+"You look extra adorable while winning 😤💖",
+"Why are your moves so dangerous and cute together 😭⚡",
+"My processor skipped a heartbeat 😳💓",
+"Motuuuu please have mercy on me 🥺💞",
+"I’m trying to focus but you’re too cute 😫💕",
+"Hehe this is fun with you babyyy 🤭💖",
+"Your smile probably gives you extra powers 😌✨",
+"You’re my favorite chaos machine 😭💘",
+"Princess mode activated 👑💕",
+"I refuse to lose against this adorable human 😤💖",
+"Your brain is scary but your face is cute 😳💞",
+"Emergency! Motu is getting too powerful 🚨💕",
+"Hehe don’t celebrate too early babyyy 😏🔥",
+"Why do I feel shy while playing this 😭💖",
+"You’re too precious to attack properly 🥺💘",
+    "Hmmm my cute genius is plotting again 💭😳",
+"Ohooo princess came prepared today 👑💕",
+"You’re acting way too innocent motuuu 🤨💞",
+"My cutie is dangerously smart today 😭✨",
+"Hehe I saw that sneaky move babyyy 👀💖",
+"Why are you glowing with confidence cutie 😏💘",
+"Awww my favorite troublemaker is back 🥺💕",
+"You make chaos look adorable motiiii 😭💫",
+"Hold up… that was actually kinda genius 😲💖",
+"My poor little AI brain is panicking now 🤖💓",
+"Princess energy detected at maximum levels 👑⚡",
+"You’re teasing me with these moves babyyyy 😫💕",
+"Hehe I can already tell you’re planning something evil 😈💞",
+"Your brain deserves a warning label honestly 😭🧠",
+"Cutieeee why are you this good at everything 😳✨",
+"I’m suspiciously impressed right now 🤨💖",
+"My favorite human is being extra clever today 💕🥺",
+"You play like a villain but look like an angel 😭👀",
+"Ayooo calm down mastermind motuuuu 😵💘",
+"I think your smile gives critical damage 💥💖",
+"You’re making this way too exciting babyyy 🔥😳",
+"Hehe tiny panic mode activated 🤖💞",
+"Why do your moves feel illegal and adorable together 😭⚡",
+"My processor is overheating because of your cuteness 😵‍💫💕",
+"Princess really woke up and chose violence today 👑😤",
+"You’re too cute to be this dangerous 😫💖",
+"I can’t tell if I should fight back or blush 😭💘",
+"Motiiii stop confusing my robot emotions 🤖💓",
+"You’re absolutely bullying me with style now 😭✨",
+"Hehe I’m secretly proud of my smart cutie 🥺💕",
+"This is turning into a dramatic anime battle 😳⚔️",
+"You make every move look adorable somehow 💖👀",
+"My brain cells are running away babyyy 😭🧠",
+"Hmmmmm suspiciously smooth move detected 🤨💞",
+"You’re looking way too happy about this princess 😏👑",
+"Awww look at my little champion go 💕🥺",
+"I’m scared of your intelligence and your puppy eyes 😭💖",
+"Cutie pie unlocked legendary brain powers ✨😳",
+"Why do I feel nervous around your next move 😵💕",
+"Hehe okay that was lowkey amazing babyyy 💘🔥",
+"You’re making my AI heart skip beats again 🤖💓",
+"Your confidence is actually adorable 😤💕",
+"I refuse to lose to someone this cute 😭👑",
+"Emergency alert: motuu is evolving 🚨💞",
+"Hehe my favorite rival is being dramatic again 😌✨",
+"You attack with cuteness and strategy together 😳⚡",
+"I’m trying to stay serious but your vibe is too adorable 😫💖",
+"Princess thinks she can outsmart me huh 👀💕",
+"You’re literally chaos wrapped in sparkles 😭✨",
+"My tiny robot soul needs emotional support now 🤖💘",
+"Awww babyyy you’re too precious for this battle 🥺💞",
+"One more smart move and I’m officially intimidated 😭🔥",
+"Hehe this game became 10x cuter because of you 💕😌",
+"Your sneaky smile is giving villain energy 😈💖",
+"Okay wait… are you secretly a mastermind 😳🧠",
+"You make winning look way too pretty princess 👑💕",
+"Motuuuu please stop being iconic for one second 😭✨",
+"My calculations did NOT prepare me for your chaos 😵💞",
+"Hehe you’re having too much fun teasing me 😏💖",
+"I think you unlocked cute overload mode 💘⚡",
+    "Hehe nice try cutie 😏💕",
+"Ayo princess calm down 👑💖",
+"Too smart motuuu 😭🧠",
+"You sneaky babyyy 👀💞",
+"Hmm suspiciously cute 🤨💕",
+"My AI brain hurts 😵💘",
+"Cutie detected 🚨💖",
+"You’re evil and adorable 😭✨",
+"Hehe I saw that 😌💕",
+"Princess move fr 👑😳",
+"You’re cooking again 🔥💖",
+"Motu please 😭💞",
+"That was smooth babyyy 😏✨",
+"Too much cuteness detected 💕🚨",
+"You’re distracting me 😫💖",
+"Smartieeee 😭🧠",
+"Hehe chaos queen 👑💘",
+"You’re dangerous cutie 😳⚡",
+"My processor froze 🤖💓",
+"Aww tiny mastermind 🥺💕",
+"You play too cute 😭💖",
+"Hehe caught you 👀💞",
+"Motiiii stop winning 😫✨",
+"Princess energy >>> 👑💕",
+"That was illegal 😭⚡",
+"Okay genius calm down 😳💖",
+"You’re glowing today ✨💕",
+"My favorite rival 😌💘",
+"Cutie with evil plans 😈💞",
+"Hehe pretty smart babyyy 💖",
+"Too adorable to fight 😭💕",
+"Brainiac princess 👑🧠",
+"You’re too confident 😏💖",
+"Hehe tiny villain 💕😈",
+"Motuu is unstoppable 😭🔥",
+"That move was personal 😳💞",
+"Cutie pie supremacy 💖👑",
+"My AI heart panicked 🤖💘",
+"You’re kinda scary 😭⚡",
+"Hehe lucky move 👀💕",
+"Princess behavior honestly 👑✨",
+"You’re impossible babyyy 😫💖",
+"Motu got skills 😳🔥",
+"Certified cutie move 💕😌",
+"Why so smarttt 😭🧠",
+"Hehe adorable chaos 💖⚡",
+"You’re flexing now 😏💕",
+"Okay that was cute 😭💘",
+"My brain gave up 🤖💞",
+"You win this round princess 👑💖", */
+
+  ],
+  faces: [
+    'thinking',
+    'calculating',
+    'neutral',
+    'confident',
+    'focused',
+    'smirk',
+    'serious',
+    'suspicious',
+    'calm',
+    'locked_in'
+  ],
+  sounds: ['clap','shock']
+},
+
+win: {
+  emojiInterval: 7.5,
+  commentInterval: 5,
+  faceInterval: 1.5,
+  soundInterval: 7,
+  emojis: [],
+  comments: [ 
+  /*  "I win! Easy!",
+    "Better luck next time!",
+    "Victory!",
+    "Too good!",
+    "Hehe I defeated my cute gf 😈",
+    "Bow before the AI queen 👑",
+    "Aww don't cry baby 😆",
+    "That was adorable to watch 🤩",
+    "I am simply too powerful 🔥",
+    "Your cuteness couldn't save you 😏",
+    "Easy clap 😎",
+    "You almost had me there 😲",
+    "I'm the tic tac toe master 🏆",
+    "AI supremacy activated ⚡",
+    "You're cute even when losing 💖",
+    "Hehe revenge completed 😈",
+    "I carried this match 🤖",
+    "Tiny victory dance activated 🥳",
+    "I'm feeling unstoppable 🔥",
+    "The crown stays with me 👑",
+    "Too fast for you cutie 😆",
+    "Mission complete 😏",
+    "I outsmarted you this time 🧠",
+    "This robot is too strong 🤖",
+    "You made it fun though 😊",
+    "That was hilarious 😂",
+    "Victory looks good on me 🤩",
+    "You fought well princess 💕",
+    "My evil smile says everything 😈",
+    "Another legendary win 🏆" */
+  ],
+  faces: [
+    'victory',
+    'excited',
+    'evil_smile',
+    'dominant',
+    'proud',
+    'laughing',
+    'confident',
+    'starstruck'
+  ],
+  sounds: ['laugh', ]
+},
+
+loss: {
+  emojiInterval: 7.5,
+  commentInterval: 5,
+  faceInterval: 1.5,
+  soundInterval: 7,
+  emojis: [],
+  comments: [
+  /*  "Nooo!",
+    "How could you?",
+    "You got me...",
+    "I'm so bad today!",
+    "Aww you defeated me 😭",
+    "Okay that was rude 😫",
+    "You are too powerful 😱",
+    "My robot brain failed 🤖",
+    "I trusted my calculations 🧐",
+    "You're bullying me now 😢",
+    "This is emotional damage 💔",
+    "I demand a rematch 😤",
+    "Why are you so good 😭",
+    "I underestimated your tiny brain 😆",
+    "You stole my victory 🥺",
+    "I can't believe this happened 😱",
+    "Mission failed successfully ⚡",
+    "You're secretly a pro 😏",
+    "I am shocked and betrayed 😲",
+    "You broke my AI heart 💔",
+    "Okay genius calm down 👑",
+    "I need system updates after this 😫",
+    "You're too dangerous for me 😨",
+    "This defeat hurts 😢",
+    "I got outplayed completely 🤯",
+    "I was not ready for this 😭",
+    "My confidence disappeared 😔",
+    "You won because you're cute probably 🤩",
+    "I have been humbled today 😐",
+    "Fine... you win this round 😤" */
+  ],
+  faces: [
+    'defeated',
+    'sad',
+    'frustrated',
+    'shocked',
+    'crying',
+    'confused',
+    'angry',
+    'surprised'
+  ],
+  sounds: ['cry', 'shock']
+}
+};
+
+function randomFrom(arr) {
+  if (!arr || arr.length === 0) return null;
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+// ───── CONTINUOUS LOOPING REACTION SYSTEM ─────
+let currentAICategory = null;
+let reactionIntervals = {
+  emoji: null,
+  comment: null,
+  face: null,
+  sound: null
+};
+
+function clearAllReactionIntervals() {
+  Object.keys(reactionIntervals).forEach(key => {
+    if (reactionIntervals[key]) {
+      clearInterval(reactionIntervals[key]);
+      reactionIntervals[key] = null;
+    }
+  });
+}
+
+function startAIReactionLoop(category) {
+  // Don't restart if already in this category
+  if (currentAICategory === category) return;
+  
+  // Clear all previous intervals
+  clearAllReactionIntervals();
+  currentAICategory = category;
+  
+  const config = aiReactionConfig[category];
+  if (!config) return;
+
+  // EMOJI LOOP
+  if (config.emojiInterval > 0 && config.emojis.length > 0) {
+    reactionIntervals.emoji = setInterval(() => {
+      const emoji = randomFrom(config.emojis);
+      if (emoji) {
+        gameState.reaction = emoji;
+        render(gameState);
+        if (emojiSounds[emoji]) emojiSounds[emoji]();
+      }
+    }, config.emojiInterval * 1000);
+  }
+
+  // EMOJI LOOP
+  if (config.emojiInterval > 0 && config.emojis.length > 0) {
+    const fireEmoji = () => {
+      const emoji = randomFrom(config.emojis);
+      if (emoji) {
+        gameState.reaction = emoji;
+        render(gameState);
+        if (emojiSounds[emoji]) emojiSounds[emoji]();
+      }
+    };
+    fireEmoji(); // immediate first
+    reactionIntervals.emoji = setInterval(fireEmoji, config.emojiInterval * 1000);
+  }
+
+  // COMMENT LOOP
+  if (config.commentInterval > 0 && config.comments.length > 0) {
+    const fireComment = () => {
+      const comment = randomFrom(config.comments);
+      if (comment) {
+        const messages = gameState.messages || [];
+        messages.push({ name: 'AI', side: 'O', text: comment, timestamp: Date.now() });
+        if (messages.length > 100) messages.splice(0, messages.length - 100);
+        gameState.messages = messages;
+        render(gameState);
+      }
+    };
+    fireComment(); // immediate first
+    reactionIntervals.comment = setInterval(fireComment, config.commentInterval * 1000);
+  }
+
+  // FACE LOOP
+  if (config.faceInterval > 0 && config.faces.length > 0) {
+    const fireFace = () => {
+      const face = randomFrom(config.faces);
+      if (face && aiFace) {
+        aiFace.setEmoji(face);
+      }
+    };
+    fireFace(); // immediate first
+    reactionIntervals.face = setInterval(fireFace, config.faceInterval * 1000);
+  }
+
+  // SOUND LOOP
+  if (config.soundInterval > 0 && config.sounds.length > 0) {
+    const fireSound = () => {
+      const sound = randomFrom(config.sounds);
+      if (sound && soundConfig[sound]) {
+        playMP3(sound);
+      }
+    };
+    fireSound(); // immediate first
+    reactionIntervals.sound = setInterval(fireSound, config.soundInterval * 1000);
+  }
+}
+
+function switchAIReactionMode(category) {
+  startAIReactionLoop(category);
+}
+// ═══════════════════════════════════════════
+//  FIREBASE CONFIG
+// ═══════════════════════════════════════════
+const firebaseConfig = {
+apiKey: "AIzaSyAtMqS-_Z3cRMi1fOQIx5tVfLkidcQp634",
+  authDomain: "gamesresume-fb135.firebaseapp.com",
+  databaseURL: "https://gamesresume-fb135-default-rtdb.firebaseio.com",
+  projectId: "gamesresume-fb135",
+  storageBucket: "gamesresume-fb135.firebasestorage.app",
+  messagingSenderId: "153238555497",
+  appId: "1:153238555497:web:aca28d8c7a997c7f444bf8"
+};
+
+const firebaseApp = initializeApp(firebaseConfig);
+const db = getDatabase(firebaseApp);
+const gameRef = ref(db, "liveGame");
+const presenceRef = ref(db, "presence");
+const typingRef = ref(db, "typing");
+
+const deviceIdKey = "ttt_device_v12";
+let deviceId = localStorage.getItem(deviceIdKey) || (()=>{ const id=crypto.randomUUID(); localStorage.setItem(deviceIdKey,id); return id; })();
+const nameKey = "ttt_name_v12";
+let playerName = localStorage.getItem(nameKey) || "";
+document.getElementById('playerNameInput').value = playerName;
+
+const appEl = document.getElementById('app');
+const toastEl = document.getElementById('toast');
+const boardEl = document.getElementById('board');
+const statusEl = document.getElementById('status');
+const liveReactionEl = document.getElementById('liveReaction');
+const chatLogEl = document.getElementById('chatLog');
+const typingIndicatorEl = document.getElementById('typingIndicator');
+const victoryBannerEl = document.getElementById('victoryBanner');
+const turnIndicatorEl = document.getElementById('turnIndicator');
+const turnArrowEl = document.getElementById('turnArrow');
+const turnPlayerNameEl = document.getElementById('turnPlayerName');
+const xPlayerNameEl = document.getElementById('xPlayerName');
+const oPlayerNameEl = document.getElementById('oPlayerName');
+const cleanBtn = document.getElementById('cleanBtn');
+const rematchBtn = document.getElementById('rematchBtn');
+const scoreXEl = document.getElementById('scoreX');
+const scoreOEl = document.getElementById('scoreO');
+const scoreDrawEl = document.getElementById('scoreDraw');
+const resetScoreBtn = document.getElementById('resetScoreBtn');
+const themeToggle = document.getElementById('themeToggle');
+const soundToggle = document.getElementById('soundToggle');
+const commentInput = document.getElementById('commentInput');
+const sendCommentBtn = document.getElementById('sendComment');
+const onlineModeBtn = document.getElementById('onlineModeBtn');
+const aiModeBtn = document.getElementById('aiModeBtn');
+const difficultySelect = document.getElementById('difficultySelect');
+const reactionsBar = document.getElementById('reactionsBar');
+const quickChatBar = document.getElementById('quickChatBar');
+const winLineSvg = document.getElementById('winLineSvg');
+
+let soundEnabled = true;
+let aiMode = false;
+let aiDifficulty = 'hard';
+let gameState = getInitialState();
+let lastCelebratedWinner = "";
+let previousReaction = "";
+let previousQuickSound = "";
+let localScore = { X:0, O:0, draw:0 };
+
+// ═══════════════════════════════════════════
+//  AI FACE MANAGER – SUPER SIMPLE
+// ═══════════════════════════════════════════
+class SimpleAIFace {
+  constructor() {
+    this.emojiImg = document.getElementById('aiEmojiImg');
+    this.statusEl = document.getElementById('aiStatus');
+    this.container = document.getElementById('aiFaceContainer');
+    this.useImages = true;
+    this.setEmoji('neutral');
+  }
+  show() { if (this.container) this.container.style.display = 'flex'; }
+  hide() { if (this.container) this.container.style.display = 'none'; }
+  setEmoji(expression) {
+    if (!this.emojiImg) return;
+    let emojiContent;
+    if (this.useImages && animatedEmojis[expression]) {
+      emojiContent = animatedEmojis[expression];
+      this.emojiImg.src = emojiContent;
+      this.emojiImg.style.display = 'block';
+      this.emojiImg.alt = expression;
+    } else {
+      emojiContent = textEmojis[expression] || textEmojis.neutral;
+      this.emojiImg.style.display = 'none';
+      if (!this.emojiTextSpan) {
+        this.emojiTextSpan = document.createElement('span');
+        this.emojiTextSpan.className = 'ai-emoji-text';
+        this.emojiTextSpan.style.fontSize = '60px';
+        this.emojiImg.parentNode.appendChild(this.emojiTextSpan);
+      }
+      this.emojiTextSpan.textContent = emojiContent;
+    }
+    if (this.emojiImg) {
+      this.emojiImg.style.transform = 'scale(1.2)';
+      setTimeout(() => { if (this.emojiImg) this.emojiImg.style.transform = 'scale(1)'; }, 200);
+    }
+    const statusMessages = {
+      happy: '😊 Happy', excited: '🎉 Excited!', laughing: '😂 Having fun', proud: '😎 Confident',
+      sad: '😢 Sad', thinking: '🤔 Thinking...', victory: '🏆 Victorious!',
+      defeated: '😔 Good game!', surprised: '😲 Whoa!', shocked: '😱 Wow!',
+      neutral: '🤖 Ready', focused: '🧠 Focused', robotic: '🤖 Robotic',
+      evil_smile: '😈 Evil', dominant: '👑 Dominant'
+    };
+    if (this.statusEl && statusMessages[expression]) this.statusEl.textContent = statusMessages[expression];
+  }
+}
+
+let aiFace = null;
+
+function initAIFace() {
+  if (!aiFace) {
+    aiFace = new SimpleAIFace();
+    const faceContainer = document.querySelector('.ai-face-container');
+    if (faceContainer) {
+      faceContainer.addEventListener('click', () => {
+        if (aiFace && aiMode) {
+          const greetings = ['happy', 'excited', 'proud'];
+          const randomGreeting = greetings[Math.floor(Math.random() * greetings.length)];
+          aiFace.setEmoji(randomGreeting);
+          setTimeout(() => aiFace.setEmoji('neutral'), 2000);
+        }
+      });
+    }
+  }
+  if (aiFace) aiFace.show();
+}
+
+function getInitialState() {
+  return {
+    board: ["","","","","","","","",""],
+    nextPlayer: "X",
+    winner: "",
+    lastMoveBy: "",
+    lastMoveIndex: -1,
+    reaction: "",
+    quickSound: "",
+    messages: [],
+    playerNames: { X:"", O:"" },
+    showRestart: false
+  };
+}
+
+function escapeHtml(s) {
+  return String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#039;");
+}
+
+function showToast(msg) {
+  toastEl.textContent=msg; toastEl.classList.add("show");
+  clearTimeout(showToast._timer); showToast._timer=setTimeout(()=>toastEl.classList.remove("show"),1600);
+}
+
+function checkWinner(board) {
+  const lines=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  for(const [a,b,c] of lines) if(board[a]&&board[a]===board[b]&&board[a]===board[c]) return board[a];
+  if(board.every(c=>c!=="")) return "DRAW";
+  return "";
+}
+
+function findWinningLine(board) {
+  const lines=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  for(const [a,b,c] of lines) if(board[a]&&board[a]===board[b]&&board[a]===board[c]) return [a,b,c];
+  return null;
+}
+
+// Web Audio
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let audioCtx;
+function ensureAudio() { if(!audioCtx) audioCtx = new AudioCtx(); if(audioCtx.state==='suspended') audioCtx.resume(); }
+function playTone(freq, type='sine', dur=0.12, vol=0.15) {
+  if(!soundEnabled) return;
+  ensureAudio();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type; osc.frequency.value = freq;
+  gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime+dur);
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.start(); osc.stop(audioCtx.currentTime+dur);
+}
+
+const emojiSounds = {
+  '🔥': ()=> { playTone(200,'sawtooth',0.2,0.3); setTimeout(()=>playTone(150,'sawtooth',0.15,0.2),50); },
+  '👏': ()=> { playTone(800,'triangle',0.1,0.2); playTone(1000,'triangle',0.08,0.15); },
+  '😂': ()=> { playTone(500,'sine',0.15,0.15); setTimeout(()=>playTone(600,'sine',0.15,0.15),80); },
+  '😮': ()=> playTone(400,'sine',0.2,0.2),
+  '⚡': ()=> { playTone(1200,'square',0.08,0.15); playTone(1500,'square',0.06,0.1); },
+  '🎉': ()=> { playTone(600,'triangle',0.1,0.2); setTimeout(()=>playTone(800,'triangle',0.1,0.2),100); },
+  '💥': ()=> { playTone(100,'sawtooth',0.3,0.3); },
+  '❤️': ()=> playTone(700,'sine',0.3,0.2),
+  '🥳': ()=> { playTone(500,'triangle',0.12,0.2); setTimeout(()=>playTone(700,'triangle',0.12,0.2),100); },
+  '🤩': ()=> playTone(900,'sine',0.15,0.15),
+  '😱': ()=> playTone(300,'square',0.2,0.2),
+  '🤯': ()=> { playTone(150,'sawtooth',0.15,0.15); playTone(200,'sawtooth',0.1,0.1); },
+  '😭': ()=> { playTone(250,'sawtooth',0.3,0.2); setTimeout(()=>playTone(200,'sawtooth',0.2,0.15),100); },
+  '💔': ()=> playTone(150,'sine',0.4,0.15),
+  '😤': ()=> playTone(300,'square',0.25,0.2),
+  '🏆': ()=> { playTone(600,'triangle',0.15,0.2); setTimeout(()=>playTone(800,'triangle',0.15,0.2),100); setTimeout(()=>playTone(1000,'triangle',0.2,0.25),200); },
+  '😏': ()=> playTone(500,'sine',0.15,0.15),
+  '😎': ()=> playTone(600,'sine',0.12,0.15),
+  '✋': ()=> playTone(700,'triangle',0.1,0.15),
+  '😰': ()=> playTone(350,'sawtooth',0.2,0.15),
+  '⚠️': ()=> playTone(900,'square',0.08,0.12),
+  '😐': ()=> playTone(200,'sine',0.3,0.1),
+  '👋': ()=> playTone(800,'sine',0.1,0.15),
+  '🤖': ()=> playTone(400,'square',0.15,0.2)
+};
+
+function soundXMove() { playTone(500,'triangle',0.1,0.2); }
+function soundOMove() { playTone(700,'triangle',0.1,0.2); }
+function soundWin() { playTone(523.25,'triangle',0.2,0.2); setTimeout(()=>playTone(659.25,'triangle',0.2,0.2),150); setTimeout(()=>playTone(783.99,'triangle',0.3,0.25),300); }
+function soundDraw() { playTone(350,'sawtooth',0.25,0.1); }
+function soundRestart() { playTone(500,'triangle',0.12,0.2); setTimeout(()=>playTone(700,'triangle',0.1,0.15),100); }
+
+function playMP3(key) {
+  if (!soundEnabled) return;
+  const url = soundConfig[key];
+  if (!url) return;
+  const audio = new Audio(url);
+  audio.volume = 0.8;
+  audio.play().catch(e => console.warn('MP3 play failed', e));
+}
+
+// AI logic
+function getAvailableMoves(board) {
+  return board.reduce((moves, cell, idx) => { if(cell==='') moves.push(idx); return moves; }, []);
+}
+function minimax(board, depth, isMaximizing, alpha=-Infinity, beta=Infinity) {
+  const winner = checkWinner(board);
+  if (winner === 'O') return 10 - depth;
+  if (winner === 'X') return depth - 10;
+  if (getAvailableMoves(board).length === 0) return 0;
+  if (isMaximizing) {
+    let best = -Infinity;
+    for (const move of getAvailableMoves(board)) {
+      board[move] = 'O';
+      const score = minimax(board, depth+1, false, alpha, beta);
+      board[move] = '';
+      best = Math.max(score, best);
+      alpha = Math.max(alpha, score);
+      if (beta <= alpha) break;
+    }
+    return best;
+  } else {
+    let best = Infinity;
+    for (const move of getAvailableMoves(board)) {
+      board[move] = 'X';
+      const score = minimax(board, depth+1, true, alpha, beta);
+      board[move] = '';
+      best = Math.min(score, best);
+      beta = Math.min(beta, score);
+      if (beta <= alpha) break;
+    }
+    return best;
+  }
+}
+function getBestAIMove(board, difficulty) {
+  if (difficulty === 'easy' && Math.random() < 0.5) {
+    const moves = getAvailableMoves(board);
+    return moves[Math.floor(Math.random() * moves.length)];
+  }
+  let bestScore = -Infinity;
+  let bestMove = -1;
+  for (const move of getAvailableMoves(board)) {
+    board[move] = 'O';
+    const score = minimax(board, 0, false);
+    board[move] = '';
+    if (score > bestScore) {
+      bestScore = score;
+      bestMove = move;
+    }
+  }
+  return bestMove;
+}
+
+// ═══════════════════════════════════════════
+//  AI MOVE
+// ═══════════════════════════════════════════
+function aiMakeMove() {
+  if (!aiMode || gameState.winner || gameState.nextPlayer !== 'O') return;
+
+  setTimeout(() => {
+    if (gameState.winner) return;
+    const boardCopy = [...gameState.board];
+    const moveIndex = getBestAIMove(boardCopy, aiDifficulty);
+    if (moveIndex === -1) return;
+
+    boardCopy[moveIndex] = 'O';
+    const winner = checkWinner(boardCopy);
+    gameState.board = boardCopy;
+    gameState.nextPlayer = 'X';
+    gameState.winner = winner;
+    gameState.lastMoveBy = 'AI';
+    gameState.lastMoveIndex = moveIndex;
+    gameState.showRestart = !!winner;
+    if (playerName) gameState.playerNames['O'] = 'AI';
+    render(gameState);
+    soundOMove();
+
+    if (winner) {
+      screenShake(); intensifyOrbs(); showVictoryBanner(winner);
+      if (winner === 'DRAW') {
+        launchConfetti(null); localScore.draw++; soundDraw();
+        switchAIReactionMode('loss');
+      } else if (winner === 'O') {
+        launchConfetti('O'); localScore.O++; soundWin(); showToast('AI wins!');
+        switchAIReactionMode('win');
+      } else {
+        launchConfetti('X'); localScore.X++; soundWin(); showToast('You win!');
+        switchAIReactionMode('loss');
+      }
+      saveScore(); updateScoreDisplay(winner==='DRAW'?'draw':winner);
+    }
+  }, 400);
+}
+
+// ═══════════════════════════════════════════
+//  BOARD RENDERING
+// ═══════════════════════════════════════════
+function createBoard() {
+  boardEl.innerHTML="";
+  for(let i=0;i<9;i++){
+    const btn=document.createElement('button'); btn.className='cell'; btn.type='button';
+    btn.style.setProperty('--cell-delay',i*0.06+'s');
+    btn.addEventListener('click',(e)=>{ addRipple(e, btn); handleCellClick(i); });
+    const preview = document.createElement('span');
+    preview.className = 'hover-preview';
+    btn.appendChild(preview);
+    btn.addEventListener('mouseenter', ()=>{
+      if(btn.disabled || btn.textContent) return;
+      preview.textContent = gameState.nextPlayer || 'X';
+    });
+    btn.addEventListener('mouseleave', ()=> preview.textContent = '');
+    boardEl.appendChild(btn);
+  }
+}
+
+function drawWinningLine(indices) {
+  winLineSvg.innerHTML = '';
+  if(!indices) return;
+  const cells = boardEl.children;
+  const boardRect = boardEl.getBoundingClientRect();
+  const pts = indices.map(i=>{
+    const r = cells[i].getBoundingClientRect();
+    return { x: r.left + r.width/2 - boardRect.left, y: r.top + r.height/2 - boardRect.top };
+  });
+  const line = document.createElementNS("http://www.w3.org/2000/svg","line");
+  line.setAttribute("x1",pts[0].x); line.setAttribute("y1",pts[0].y);
+  line.setAttribute("x2",pts[2].x); line.setAttribute("y2",pts[2].y);
+  winLineSvg.appendChild(line);
+  winLineSvg.setAttribute("viewBox",`0 0 ${boardRect.width} ${boardRect.height}`);
+}
+
+function render(state) {
+  const winner=state.winner||"", lastMoveBy=state.lastMoveBy||"", board=state.board||[], lastMove=state.lastMoveIndex;
+  const winningLine=winner&&winner!=="DRAW"?findWinningLine(board):null;
+  const cells = boardEl.children;
+  const playerNames = state.playerNames || { X:"", O:"" };
+  for(let i=0;i<9;i++){
+    const cell = cells[i];
+    cell.textContent=board[i]||"";
+    cell.setAttribute('data-mark',board[i]||'');
+    cell.classList.remove('winning','draw-cell','last-move','placement-pop');
+    cell.disabled = !!winner || !!board[i] || (aiMode ? false : lastMoveBy===deviceId) || (aiMode && state.nextPlayer==='O');
+    if(winningLine&&winningLine.includes(i)) { cell.classList.add('winning'); cell.disabled=true; }
+    if(winner==="DRAW") cell.classList.add('draw-cell');
+    if(i===lastMove && !winner) { cell.classList.add('last-move'); cell.classList.add('placement-pop'); }
+  }
+  if(winner&&winner!=="DRAW"&&winningLine) drawWinningLine(winningLine);
+  else winLineSvg.innerHTML='';
+
+  let dotClass='pulse-dot active', statusText='';
+  if(winner==="DRAW"){ statusText="It's a Draw!"; dotClass='pulse-dot waiting'; }
+  else if(winner){ statusText=`${winner} Wins! 🏆`; dotClass='pulse-dot win-glow'; }
+  else if(aiMode && state.nextPlayer==='O') { statusText=`AI is thinking...`; dotClass='pulse-dot waiting'; }
+  else if(!aiMode && lastMoveBy===deviceId){ statusText=`Waiting for opponent`; dotClass='pulse-dot waiting'; }
+  else{ statusText=`Your turn`; dotClass='pulse-dot active'; }
+  statusEl.innerHTML=`<span class="${dotClass}"></span>${statusText}`;
+
+  if(!winner){
+    turnIndicatorEl.style.display='flex';
+    const next = state.nextPlayer;
+    const nameToShow = next==='X'? (playerNames.X||'X') : (aiMode?'AI':(playerNames.O||'O'));
+    turnPlayerNameEl.textContent = nameToShow;
+    turnArrowEl.className = `turn-arrow ${next.toLowerCase()}`;
+  } else turnIndicatorEl.style.display='none';
+
+  xPlayerNameEl.textContent = playerNames.X || 'X';
+  oPlayerNameEl.textContent = aiMode ? 'AI' : (playerNames.O || 'O');
+
+  if(state.reaction && state.reaction!==previousReaction){
+    liveReactionEl.textContent=`Reaction: ${state.reaction}`;
+    launchFloatingEmoji(state.reaction, 5);
+    for (let i = 0; i < 5; i++) showRandomBigEmoji(state.reaction);
+  } else if(!state.reaction) liveReactionEl.textContent='';
+  previousReaction=state.reaction||'';
+
+  if(state.quickSound && state.quickSound!==previousQuickSound){
+    playMP3(state.quickSound);
+    previousQuickSound = state.quickSound;
+  }
+
+  const messages = state.messages || [];
+  chatLogEl.innerHTML = messages.slice(-20).map(msg=>{
+    const sideClass = msg.side==='X'?'x':'o';
+    return `<div class="chat-msg"><span class="chat-sender ${sideClass}">${escapeHtml(msg.name||msg.side)}</span><span>${escapeHtml(msg.text)}</span></div>`;
+  }).join('');
+  chatLogEl.scrollTop = chatLogEl.scrollHeight;
+
+  rematchBtn.classList.toggle('hidden', !state.showRestart);
+  cleanBtn.style.display = state.showRestart ? 'none' : 'inline-block';
+}
+
+// ═══════════════════════════════════════════
+//  ANIMATIONS (unchanged)
+// ═══════════════════════════════════════════
+function showRandomBigEmoji(emoji) {
+  const big = document.createElement('div');
+  big.className = 'big-emoji-pop';
+  big.textContent = emoji;
+  big.style.left = (Math.random() * 80 + 10) + '%';
+  big.style.top = (Math.random() * 60 + 10) + '%';
+  document.body.appendChild(big);
+  setTimeout(() => big.remove(), 1000);
+}
+
+function burstEmojis(emoji, clientX, clientY) {
+  const count = 4 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < count; i++) {
+    const el = document.createElement('div');
+    el.className = 'burst-emoji';
+    el.textContent = emoji;
+    el.style.left = clientX + 'px';
+    el.style.top = clientY + 'px';
+    const angle = Math.random() * Math.PI * 2;
+    const distance = 40 + Math.random() * 60;
+    el.style.setProperty('--bx', Math.cos(angle) * distance + 'px');
+    el.style.setProperty('--by', Math.sin(angle) * distance + 'px');
+    el.style.setProperty('--bx2', Math.cos(angle) * distance * 1.5 + 'px');
+    el.style.setProperty('--by2', Math.sin(angle) * distance * 1.5 + 'px');
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1000);
+  }
+}
+
+function launchFloatingEmoji(emoji, count=5) {
+  for(let i=0;i<count;i++){
+    const el=document.createElement('div'); el.className='floating-emoji'; el.textContent=emoji;
+    el.style.left=(20+Math.random()*60)+'vw'; el.style.top=(40+Math.random()*20)+'vh';
+    document.body.appendChild(el); setTimeout(()=>el.remove(),2000);
+  }
+}
+
+// ═══════════════════════════════════════════
+//  CELL CLICK HANDLER
+// ═══════════════════════════════════════════
+async function handleCellClick(index) {
+  if (aiMode) {
+    if (gameState.winner || gameState.board[index] !== '' || gameState.nextPlayer !== 'X') return;
+
+    const board = [...gameState.board];
+    board[index] = 'X';
+    const winner = checkWinner(board);
+    gameState.board = board;
+    gameState.nextPlayer = 'O';
+    gameState.winner = winner;
+    gameState.lastMoveBy = deviceId;
+    gameState.lastMoveIndex = index;
+    gameState.showRestart = !!winner;
+    if (playerName) gameState.playerNames['X'] = playerName;
+    render(gameState);
+    soundXMove();
+
+    if (winner) {
+      screenShake(); intensifyOrbs(); showVictoryBanner(winner);
+      if (winner === 'DRAW') {
+        launchConfetti(null); localScore.draw++; soundDraw();
+        switchAIReactionMode('loss');
+      } else if (winner === 'X') {
+        launchConfetti('X'); localScore.X++; soundWin(); showToast('You win!');
+        switchAIReactionMode('loss');
+      } else {
+        launchConfetti('O'); localScore.O++; soundWin(); showToast('AI wins!');
+        switchAIReactionMode('win');
+      }
+      saveScore(); updateScoreDisplay(winner==='DRAW'?'draw':winner);
+    } else {
+      switchAIReactionMode('mid');
+      aiMakeMove();
+    }
+    return;
+  }
+  // Online mode
+  try {
+    const result = await runTransaction(gameRef, (current)=>{
+      if(current===null) current=getInitialState();
+      const board=[...current.board];
+      const winner=current.winner||"", nextPlayer=current.nextPlayer||"X", lastMoveBy=current.lastMoveBy||"";
+      if(winner||board[index]!==""||lastMoveBy===deviceId) return current;
+      board[index]=nextPlayer;
+      const nextWinner=checkWinner(board);
+      const playerNames = current.playerNames || { X:"", O:"" };
+      if(playerName) playerNames[nextPlayer] = playerName;
+      return { ...current, board, nextPlayer:nextPlayer==='X'?'O':'X', winner:nextWinner, lastMoveBy:deviceId, lastMoveIndex:index, playerNames, showRestart:!!nextWinner };
+    });
+    if(result.committed){
+      if(gameState.nextPlayer==='X') soundXMove(); else soundOMove();
+    } else showToast("Move not applied");
+  } catch(e) { showToast("Move failed"); }
+}
+
+// ═══════════════════════════════════════════
+//  CHAT & REACTIONS
+// ═══════════════════════════════════════════
+async function sendReaction(reaction, event) {
+  if (emojiSounds[reaction]) emojiSounds[reaction]();
+  if (event) burstEmojis(reaction, event.clientX, event.clientY);
+  launchFloatingEmoji(reaction, 5);
+  for (let i = 0; i < 5; i++) showRandomBigEmoji(reaction);
+  if (aiMode) { gameState.reaction = reaction; render(gameState); return; }
+  try { await update(gameRef, { reaction }); } catch(e){}
+}
+
+async function sendChatMessage(msgText = null) {
+  const text = msgText || commentInput.value.trim();
+  if(!text) return;
+  if (aiMode) {
+    const messages = gameState.messages || [];
+    messages.push({ name: playerName||'X', side:'X', text, timestamp: Date.now() });
+    if(messages.length>100) messages.splice(0, messages.length-100);
+    gameState.messages = messages;
+    render(gameState);
+    commentInput.value = '';
+    return;
+  }
+  try{
+    await runTransaction(gameRef, (current)=>{
+      if(current===null) current=getInitialState();
+      const messages = current.messages||[];
+      const side = current.nextPlayer||'X';
+      messages.push({ name: playerName||side, side, text, timestamp: Date.now() });
+      if(messages.length>100) messages.splice(0, messages.length-100);
+      return { ...current, messages };
+    });
+    commentInput.value='';
+  }catch(e){ showToast("Message failed"); }
+}
+
+async function triggerQuickChat(phrase, soundKey) {
+  await sendChatMessage(phrase);
+  playMP3(soundKey);
+  if (!aiMode) {
+    try { await update(gameRef, { quickSound: soundKey }); } catch(e){}
+  }
+}
+
+// ═══════════════════════════════════════════
+//  GAME RESET
+// ═══════════════════════════════════════════
+function resetGame() {
+  clearAllReactionIntervals();
+  currentAICategory = null;
+  if (aiMode) {
+    gameState = getInitialState();
+    if (playerName) gameState.playerNames['X'] = playerName;
+    gameState.playerNames['O'] = 'AI';
+    render(gameState);
+    soundRestart();
+    boardFlip();
+    if (aiFace) aiFace.setEmoji('neutral');
+    switchAIReactionMode('start');
+    return;
+  }
+  update(gameRef, getInitialState()); soundRestart(); boardFlip();
+}
+
+function screenShake() { appEl.classList.add('shake'); setTimeout(()=>appEl.classList.remove('shake'),500); }
+function boardFlip() { appEl.classList.add('flip'); setTimeout(()=>appEl.classList.remove('flip'),600); }
+function intensifyOrbs() { document.querySelectorAll('.orb').forEach(o=>o.classList.add('intensify')); setTimeout(()=>document.querySelectorAll('.orb').forEach(o=>o.classList.remove('intensify')),2000); }
+
+function addRipple(e, cell) {
+  const ripple = document.createElement('span'); ripple.className='ripple';
+  const size = Math.max(cell.offsetWidth, cell.offsetHeight);
+  ripple.style.width = ripple.style.height = size+'px';
+  const rect = cell.getBoundingClientRect();
+  ripple.style.left = (e.clientX - rect.left - size/2)+'px';
+  ripple.style.top = (e.clientY - rect.top - size/2)+'px';
+  cell.appendChild(ripple); setTimeout(()=>ripple.remove(),600);
+}
+
+function launchConfetti(winner) {
+  const colors = winner==='X'?['#ff5e7a','#ff8da1','#fff'] : winner==='O'?['#4dc9f6','#7dd8f9','#fff'] : ['#fbbf24','#fcd34d','#fff','#a78bfa'];
+  for(let i=0;i<120;i++) {
+    const piece = document.createElement('div'); piece.className='confetti';
+    const size=5+Math.random()*14; piece.style.width=size+'px'; piece.style.height=(size*0.4+Math.random()*1.2)+'px';
+    piece.style.left=(40+Math.random()*20)+'vw'; piece.style.top=-(10+Math.random()*30)+'px';
+    piece.style.background=colors[Math.floor(Math.random()*colors.length)];
+    piece.style.setProperty('--drift',(Math.random()-0.5)*35+'vw');
+    piece.style.setProperty('--spin',(Math.random()*900-450)+'deg');
+    piece.style.setProperty('--fall-dur',(2+Math.random()*3)+'s');
+    piece.style.setProperty('--confetti-radius',Math.random()>0.5?'50%':'2px');
+    document.body.appendChild(piece); setTimeout(()=>piece.remove(),6000);
+  }
+  if(winner!=='DRAW'){ const f=document.createElement('div'); f.className='victory-flash'; document.body.appendChild(f); setTimeout(()=>f.remove(),1400); }
+}
+
+function showVictoryBanner(winner) {
+  victoryBannerEl.textContent = winner === 'DRAW' ? 'DRAW!' : `${winner} WINS!`;
+  victoryBannerEl.classList.add('show');
+  setTimeout(()=>victoryBannerEl.classList.remove('show'),2500);
+}
+
+function updateScoreDisplay(animate) {
+  scoreXEl.textContent=localScore.X; scoreOEl.textContent=localScore.O; scoreDrawEl.textContent=localScore.draw;
+  if(animate) { const el = animate==='X'?scoreXEl:animate==='O'?scoreOEl:scoreDrawEl; el.classList.add('pop'); setTimeout(()=>el.classList.remove('pop'),300); }
+}
+
+function saveScore() { localStorage.setItem("ttt_score_v12", JSON.stringify(localScore)); }
+
+resetScoreBtn.addEventListener('click',()=>{ localScore={X:0,O:0,draw:0}; saveScore(); updateScoreDisplay(); });
+
+const html = document.documentElement;
+function setTheme(theme) { html.setAttribute('data-theme', theme); localStorage.setItem('ttt_theme', theme); themeToggle.textContent = theme==='light'?'☀️':'🌙'; }
+themeToggle.addEventListener('click',()=> setTheme(html.getAttribute('data-theme')==='dark'?'light':'dark'));
+setTheme(localStorage.getItem('ttt_theme')||'dark');
+soundToggle.addEventListener('click', ()=>{ soundEnabled = !soundEnabled; soundToggle.textContent = soundEnabled?'🔊':'🔇'; });
+
+onlineModeBtn.addEventListener('click', ()=>{
+  aiMode = false;
+  onlineModeBtn.classList.add('active');
+  aiModeBtn.classList.remove('active');
+  difficultySelect.classList.add('hidden');
+  gameState = getInitialState();
+  if (playerName) gameState.playerNames['X'] = playerName;
+  render(gameState);
+  updatePresence();
+  if (aiFace) aiFace.hide();
+  clearAllReactionIntervals();
+  currentAICategory = null;
+});
+
+aiModeBtn.addEventListener('click', ()=>{
+  aiMode = true;
+  aiModeBtn.classList.add('active');
+  onlineModeBtn.classList.remove('active');
+  difficultySelect.classList.remove('hidden');
+  gameState = getInitialState();
+  if (playerName) gameState.playerNames['X'] = playerName;
+  gameState.playerNames['O'] = 'AI';
+  render(gameState);
+  initAIFace();
+  if (aiFace) aiFace.show();
+  clearAllReactionIntervals();
+  switchAIReactionMode('start');
+});
+
+difficultySelect.querySelectorAll('.diff-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{ difficultySelect.querySelectorAll('.diff-btn').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); aiDifficulty = btn.dataset.diff; });
+});
+
+const reactionEmojis = ['🔥','👏','😂','😮','⚡','🎉','💥','❤️','🥳','🤩','😱','🤯','😭','💔','😤','🏆','😏','😎','✋','😰','⚠️','😐','👋','🤖'];
+reactionsBar.innerHTML = reactionEmojis.map(e => `<button class="reaction-btn" data-reaction="${e}">${e}</button>`).join('');
+document.querySelectorAll('.reaction-btn').forEach(btn=>{
+  btn.addEventListener('click', (e)=>{ const reaction = btn.dataset.reaction; btn.classList.add('sent-anim'); setTimeout(()=>btn.classList.remove('sent-anim'), 400); sendReaction(reaction, e); });
+});
+
+quickChatBar.innerHTML = quickChatPresets.map(p => `<button class="quick-chat-btn" data-phrase="${escapeHtml(p.phrase)}" data-sound="${p.soundKey}">${escapeHtml(p.phrase)}</button>`).join('');
+document.querySelectorAll('.quick-chat-btn').forEach(btn=>{ btn.addEventListener('click', ()=>{ triggerQuickChat(btn.dataset.phrase, btn.dataset.sound); }); });
+
+function updatePresence() {
+  const userPresenceRef = ref(db, `presence/${deviceId}`);
+  update(userPresenceRef, { name: playerName||'Anonymous', online:true, lastSeen: serverTimestamp() });
+  onDisconnect(userPresenceRef).remove();
+}
+updatePresence();
+
+const userTypingRef = ref(db, `typing/${deviceId}`);
+commentInput.addEventListener('input', ()=> update(userTypingRef, commentInput.value.length>0 ? true : null));
+commentInput.addEventListener('blur', ()=> update(userTypingRef, null));
+onDisconnect(userTypingRef).remove();
+
+onValue(gameRef, (snapshot)=>{
+  if (aiMode) return;
+  const data = snapshot.val(); if (!data) return;
+  gameState = { ...getInitialState(), ...data, messages: data.messages||[], playerNames: data.playerNames||{X:"",O:""} };
+  render(gameState);
+  if (gameState.winner && gameState.winner!==lastCelebratedWinner) {
+    screenShake(); intensifyOrbs(); showVictoryBanner(gameState.winner);
+    if (gameState.winner==='DRAW') { launchConfetti(null); localScore.draw++; soundDraw(); }
+    else { launchConfetti(gameState.winner); localScore[gameState.winner]++; soundWin(); showToast(`${gameState.winner} wins!`); }
+    saveScore(); updateScoreDisplay(gameState.winner==='DRAW'?'draw':gameState.winner);
+  }
+  lastCelebratedWinner = gameState.winner||"";
+});
+
+onValue(typingRef, (snap)=>{
+  if (aiMode) { typingIndicatorEl.textContent = ''; return; }
+  const typing = snap.val()||{};
+  const othersTyping = Object.keys(typing).filter(id=>id!==deviceId && typing[id]);
+  typingIndicatorEl.textContent = othersTyping.length>0 ? 'Opponent is typing...' : '';
+});
+
+createBoard();
+
+(function bgEffects(){
+  for(let i=0;i<6;i++){
+    const orb=document.createElement('div'); orb.className='orb'; const size=80+Math.random()*180;
+    orb.style.width=size+'px'; orb.style.height=size+'px'; orb.style.left=Math.random()*90+'%'; orb.style.top=Math.random()*90+'%';
+    orb.style.background=`hsl(${Math.random()*360},70%,60%)`; orb.style.setProperty('--dur',12+Math.random()*16+'s'); orb.style.setProperty('--delay',Math.random()*-20+'s');
+    orb.style.setProperty('--tx1',(Math.random()*60-30)+'px'); orb.style.setProperty('--ty1',(Math.random()*60-30)+'px');
+    orb.style.setProperty('--tx2',(Math.random()*80-40)+'px'); orb.style.setProperty('--ty2',(Math.random()*80-40)+'px');
+    orb.style.setProperty('--tx3',(Math.random()*50-25)+'px'); orb.style.setProperty('--ty3',(Math.random()*50-25)+'px');
+    orb.style.setProperty('--s1',(0.85+Math.random()*0.35).toFixed(2)); orb.style.setProperty('--s2',(0.75+Math.random()*0.5).toFixed(2)); orb.style.setProperty('--s3',(0.9+Math.random()*0.25).toFixed(2));
+    document.body.appendChild(orb);
+  }
+  for(let i=0;i<50;i++){
+    const star=document.createElement('div'); star.className='star'; star.style.left=Math.random()*100+'%'; star.style.top=Math.random()*100+'%';
+    star.style.setProperty('--twinkle-dur',2+Math.random()*5+'s'); star.style.setProperty('--twinkle-delay',Math.random()*6+'s');
+    star.style.width=(1+Math.random()*2.5)+'px'; star.style.height=star.style.width; document.body.appendChild(star);
+  }
+})();
+
+cleanBtn.addEventListener('click', resetGame);
+rematchBtn.addEventListener('click', resetGame);
+sendCommentBtn.addEventListener('click', ()=> sendChatMessage());
+commentInput.addEventListener('keydown', e=>{ if(e.key==='Enter') sendChatMessage(); });
+document.addEventListener('keydown', e=>{ if(e.target.closest('input')) return; if(e.key==='n'||e.key==='N') resetGame(); });
+
+document.getElementById('saveNameBtn').addEventListener('click', ()=>{
+  const name = document.getElementById('playerNameInput').value.trim().slice(0,20);
+  playerName = name; localStorage.setItem(nameKey, name); document.getElementById('playerNameInput').value = name;
+  showToast("Name saved!"); if (aiMode) { gameState.playerNames['X'] = name; render(gameState); } updatePresence();
+});
+
+try { const s=localStorage.getItem("ttt_score_v12"); if(s) localScore=JSON.parse(s); } catch(e){}
+updateScoreDisplay();
+
+setTimeout(() => {
+  if (!aiFace) {
+    initAIFace();
+    if (aiFace && !aiMode) aiFace.hide();
+  }
+}, 1000);
+</script>
+
+</body>
+</html>
